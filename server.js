@@ -515,7 +515,10 @@ app.use((req, res, next) => {
 
 app.use(express.static(ROOT_DIR, { dotfiles: 'ignore' }));
 
-app.get('*', (_req, res) => {
+app.get('*', (req, res) => {
+  if (/\.(csv|json|js|css|map|png|jpg|jpeg|svg|ico)$/i.test(req.path)) {
+    return res.status(404).end();
+  }
   res.sendFile(path.join(ROOT_DIR, 'index.html'));
 });
 

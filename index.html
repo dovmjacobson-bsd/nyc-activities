@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://unpkg.com/papaparse@5.4.1/papaparse.min.js"></script>
     <style>
         :root {
             --apple-glass: rgba(252, 252, 253, 0.86);
@@ -178,6 +179,15 @@
                         <i id="sheet-toggle-icon" data-lucide="chevrons-up-down" class="w-3.5 h-3.5"></i>
                         <span id="sheet-toggle-label">Expand</span>
                     </button>
+                    <button
+                        id="add-custom-spot-btn"
+                        onclick="openCustomSpotModal()"
+                        class="inline-flex items-center gap-1 px-2.5 md:px-3 py-1.5 md:py-2 text-[11px] md:text-xs font-semibold text-[#1c1c1e] bg-black/[0.06] hover:bg-black/[0.11] active:scale-95 rounded-full transition-all cursor-pointer shrink-0"
+                        title="Add a custom spot saved in your browser"
+                    >
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                        <span>Spot</span>
+                    </button>
                     <button 
                         id="reset-map-btn"
                         onclick="resetMapBounds()"
@@ -223,6 +233,9 @@
                 <div id="category-filters" class="flex items-center gap-1.5 shrink-0"></div>
             </div>
 
+            <!-- Restaurant Sub-Category Filter Pills (shown when Restaurants is selected) -->
+            <div id="restaurant-subcategory-filters" class="hidden items-center gap-1.5 overflow-x-auto no-scrollbar pt-2 pb-0.5"></div>
+
             <!-- Past Drops Archive Toggle (shown only when expired drops exist) -->
             <label id="expired-toggle-wrapper" class="hidden items-center gap-1.5 text-[11px] font-medium text-[#8e8e93] cursor-pointer select-none mt-1.5">
                 <input type="checkbox" id="show-expired-checkbox" onchange="toggleShowExpired()" class="rounded-md border-slate-300 text-[#007AFF] focus:ring-[#007AFF]">
@@ -232,12 +245,24 @@
 
         <!-- Subtle Status Bar -->
         <div class="px-4 sm:px-5 py-1.5 bg-black/[0.02] border-b border-black/[0.05] flex items-center justify-between text-[11px] font-medium text-[#8e8e93] shrink-0">
-            <span id="results-count">59 places</span>
+            <span id="results-count">Loading places...</span>
             <span class="flex items-center gap-2.5">
                 <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#10b981]"></span>Walk-in</span>
                 <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#f59e0b]"></span>Rec.</span>
                 <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#FF3B30]"></span>Req.</span>
             </span>
+        </div>
+
+        <!-- Non-Blocking Offline Cache / Sync Fallback Notice -->
+        <div id="data-status-banner" role="status" class="hidden px-4 sm:px-5 py-2 bg-amber-50/95 border-b border-amber-200/80 items-center justify-between gap-2 text-[11px] text-amber-900 shrink-0">
+            <div class="flex items-center gap-1.5 min-w-0">
+                <i data-lucide="wifi-off" class="w-3.5 h-3.5 text-amber-600 shrink-0"></i>
+                <span id="data-status-banner-text" class="truncate font-medium">Offline mode: showing cached spots.</span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="loadActivitiesFromCsv()" class="px-2 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-900 font-semibold transition cursor-pointer">Retry</button>
+                <button onclick="dismissDataStatusBanner()" class="text-amber-700 hover:text-amber-950 font-bold px-1 cursor-pointer" aria-label="Dismiss notice">&times;</button>
+            </div>
         </div>
 
         <!-- Scrollable Apple-Style Rounded Cards -->
@@ -400,9 +425,108 @@
         </div>
     </div>
 
+    <!-- Add Custom Spot Modal (Local Browser Storage) -->
+    <div id="custom-spot-modal" class="hidden fixed inset-0 z-40 items-center justify-center p-3 sm:p-5 bg-black/35 backdrop-blur-xs select-text">
+        <div class="apple-glass-panel w-full max-w-[480px] max-h-[88dvh] rounded-[28px] flex flex-col overflow-hidden">
+            <div class="px-5 pt-5 pb-3.5 border-b border-black/[0.06] flex items-start justify-between gap-3 shrink-0">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-[#007AFF] text-white text-xs font-bold shadow-xs">★</span>
+                        <h2 class="text-[18px] font-bold tracking-[-0.02em] text-[#1c1c1e]">Add Custom Spot</h2>
+                    </div>
+                    <p class="text-[12px] text-[#8e8e93] font-medium mt-0.5">Saved locally in your browser and merged with the live map</p>
+                </div>
+                <button onclick="closeCustomSpotModal()" class="w-8 h-8 rounded-full bg-black/[0.06] hover:bg-black/[0.12] flex items-center justify-center text-[#3c3c43] cursor-pointer shrink-0" aria-label="Close add spot modal">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <form id="custom-spot-form" onsubmit="handleCustomSpotSubmit(event)" class="flex-1 overflow-y-auto custom-scrollbar px-5 py-4 space-y-3">
+                <div>
+                    <label for="cs-name" class="block text-[11px] font-semibold text-[#636366] mb-1">Place Name *</label>
+                    <input id="cs-name" type="text" required maxlength="140" placeholder="e.g., Russ & Daughters Cafe" class="w-full px-3 py-2 rounded-xl bg-black/[0.05] focus:bg-white focus:ring-2 focus:ring-[#007AFF]/30 text-xs text-[#1c1c1e] outline-none">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                        <label for="cs-category" class="block text-[11px] font-semibold text-[#636366] mb-1">Category *</label>
+                        <select id="cs-category" onchange="toggleCustomSpotSubCategory()" class="w-full px-3 py-2 rounded-xl bg-black/[0.05] text-xs font-medium text-[#1c1c1e] outline-none">
+                            <option value="Museums & History">Museums &amp; History</option>
+                            <option value="Art & Crafts">Art &amp; Crafts</option>
+                            <option value="Nightlife & Music">Nightlife &amp; Music</option>
+                            <option value="Active & Games">Active &amp; Games</option>
+                            <option value="Sightseeing" selected>Sightseeing</option>
+                            <option value="Restaurants">Restaurants</option>
+                        </select>
+                    </div>
+                    <div id="cs-subcategory-wrapper" class="hidden">
+                        <label for="cs-subcategory" class="block text-[11px] font-semibold text-[#636366] mb-1">Dining Style</label>
+                        <select id="cs-subcategory" class="w-full px-3 py-2 rounded-xl bg-black/[0.05] text-xs font-medium text-[#1c1c1e] outline-none">
+                            <option value="Nice Sit-Down">Nice Sit-Down</option>
+                            <option value="Take-Out">Take-Out</option>
+                            <option value="Regular" selected>Regular</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="cs-address" class="block text-[11px] font-semibold text-[#636366] mb-1">Address *</label>
+                    <input id="cs-address" type="text" required maxlength="220" placeholder="127 Orchard St, New York, NY 10002" class="w-full px-3 py-2 rounded-xl bg-black/[0.05] focus:bg-white focus:ring-2 focus:ring-[#007AFF]/30 text-xs text-[#1c1c1e] outline-none">
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label for="cs-lat" class="block text-[11px] font-semibold text-[#636366] mb-1">Latitude *</label>
+                        <input id="cs-lat" type="number" step="any" required placeholder="40.7484" class="w-full px-3 py-2 rounded-xl bg-black/[0.05] focus:bg-white focus:ring-2 focus:ring-[#007AFF]/30 text-xs text-[#1c1c1e] outline-none">
+                    </div>
+                    <div>
+                        <label for="cs-lng" class="block text-[11px] font-semibold text-[#636366] mb-1">Longitude *</label>
+                        <input id="cs-lng" type="number" step="any" required placeholder="-73.9857" class="w-full px-3 py-2 rounded-xl bg-black/[0.05] focus:bg-white focus:ring-2 focus:ring-[#007AFF]/30 text-xs text-[#1c1c1e] outline-none">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                        <label for="cs-hours" class="block text-[11px] font-semibold text-[#636366] mb-1">Hours</label>
+                        <input id="cs-hours" type="text" maxlength="180" placeholder="Daily: 10:00 AM – 8:00 PM" class="w-full px-3 py-2 rounded-xl bg-black/[0.05] focus:bg-white focus:ring-2 focus:ring-[#007AFF]/30 text-xs text-[#1c1c1e] outline-none">
+                    </div>
+                    <div>
+                        <label for="cs-price" class="block text-[11px] font-semibold text-[#636366] mb-1">Price</label>
+                        <input id="cs-price" type="text" maxlength="120" placeholder="Free / ~$20" class="w-full px-3 py-2 rounded-xl bg-black/[0.05] focus:bg-white focus:ring-2 focus:ring-[#007AFF]/30 text-xs text-[#1c1c1e] outline-none">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                        <label for="cs-ticket-status" class="block text-[11px] font-semibold text-[#636366] mb-1">Ticket Policy</label>
+                        <select id="cs-ticket-status" class="w-full px-3 py-2 rounded-xl bg-black/[0.05] text-xs font-medium text-[#1c1c1e] outline-none">
+                            <option value="walk-in" selected>Walk-In</option>
+                            <option value="recommended">Recommended</option>
+                            <option value="required">Required</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="cs-url" class="block text-[11px] font-semibold text-[#636366] mb-1">Website / Link</label>
+                        <input id="cs-url" type="url" maxlength="500" placeholder="https://..." class="w-full px-3 py-2 rounded-xl bg-black/[0.05] focus:bg-white focus:ring-2 focus:ring-[#007AFF]/30 text-xs text-[#1c1c1e] outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <label for="cs-notes" class="block text-[11px] font-semibold text-[#636366] mb-1">Notes</label>
+                    <textarea id="cs-notes" rows="2" maxlength="500" placeholder="Tips, neighborhood notes, or why you saved it..." class="w-full p-2.5 rounded-xl bg-black/[0.05] focus:bg-white focus:ring-2 focus:ring-[#007AFF]/30 text-xs text-[#1c1c1e] outline-none resize-none"></textarea>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeCustomSpotModal()" class="px-4 py-2 rounded-2xl bg-black/[0.07] hover:bg-black/[0.12] text-[#1c1c1e] text-xs font-semibold transition cursor-pointer">Cancel</button>
+                    <button type="submit" class="px-4 py-2 rounded-2xl bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold shadow-xs transition cursor-pointer">Save Spot</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <script>
         // ==========================================
-        // 1. MASTER NYC ACTIVITIES & DINING DATA (59 SPOTS)
+        // 1. LIVE CSV DATA SOURCE, CACHING & CUSTOM SPOTS
         // ==========================================
         const CATEGORY_COLORS = {
             "Museums & History": "#3b82f6",
@@ -419,78 +543,19 @@
             "required": "bg-rose-100/90 text-rose-800 border-rose-200"
         };
 
-        // Fallback dataset (59 spots) used automatically if ./activities.json is not fetched over HTTP(S)
-        const DEFAULT_ACTIVITIES = [
-            { id: 1, name: "NY Transit Museum Grand Central Holiday Train Show", category: "Museums & History", address: "89 E 42nd St (Shuttle Passage), New York, NY 10017", coords: [40.7527, -73.9772], hours: "Mon–Fri: 8:00 AM – 8:00 PM; Sat–Sun: 10:00 AM – 6:00 PM (Opens Nov 13)", price: "Free", ticketStatus: "walk-in", ticketLabel: "Walk-In / Free Admission", bookingUrl: "https://www.nytransitmuseum.org/exhibits-collections/exhibits/", notes: "Annual Lionel model train layout running through a miniature NYC and North Pole inside Grand Central Terminal." },
-            { id: 2, name: "Happy Medium Art Cafe", category: "Art & Crafts", address: "49 Market St, New York, NY 10002", coords: [40.7126, -73.9942], hours: "Wed–Fri: 2:00 PM – 10:00 PM; Sat–Sun: 11:00 AM – 10:00 PM", price: "~$20–$48 per art experience", ticketStatus: "recommended", ticketLabel: "Advance Ticket Recommended", bookingUrl: "https://www.happy-medium.co/", notes: "Order from an art menu (watercolors, pastels, pottery painting, figure drawing) in a cozy Two Bridges cafe setting." },
-            { id: 3, name: "Ellis Island National Museum of Immigration", category: "Museums & History", address: "Ellis Island, New York Harbor, NY 10004", coords: [40.6995, -74.0396], hours: "Daily: 9:30 AM – 5:00 PM (Ferry departures from Battery Park)", price: "$25.50 adult ferry + museum ticket", ticketStatus: "required", ticketLabel: "Advance Ticket Required", bookingUrl: "https://www.cityexperiences.com/new-york/city-cruises/statue/", notes: "Book via Statue City Cruises; reserve Crown or Hard Hat hospital tours well ahead." },
-            { id: 4, name: "Tenement Museum", category: "Museums & History", address: "103 Orchard St, New York, NY 10002", coords: [40.7188, -73.9901], hours: "Daily: 10:00 AM – 6:00 PM (Guided apartment tours)", price: "$30 per guided tour", ticketStatus: "required", ticketLabel: "Advance Ticket Required", bookingUrl: "https://www.tenement.org/visit/", notes: "All visits are small-group guided tours of restored 19th- and 20th-century immigrant apartments in the Lower East Side." },
-            { id: 5, name: "Xanadu Roller Arts", category: "Active & Games", address: "262 Starr St, Brooklyn, NY 11237", coords: [40.7056, -73.9227], hours: "Wed–Sun: Evening & weekend skate sessions (hours vary by DJ night)", price: "$15–$25 admission + $8 skate rental", ticketStatus: "recommended", ticketLabel: "Advance Ticket Recommended", bookingUrl: "https://www.xanadu.nyc/", notes: "Retro-futuristic Bushwick roller rink with live DJs, themed skate nights, and a full bar/lounge." },
-            { id: 6, name: "Village Vanguard", category: "Nightlife & Music", address: "178 7th Ave S, New York, NY 10014", coords: [40.7360, -74.0017], hours: "Daily: Sets at 8:00 PM & 10:00 PM", price: "$40 cover + 1 drink minimum", ticketStatus: "required", ticketLabel: "Advance Ticket Required", bookingUrl: "https://villagevanguard.com/", notes: "Iconic subterranean West Village jazz club operating since 1935; Vanguard Jazz Orchestra plays every Monday." },
-            { id: 7, name: "MUGI Pottery", category: "Art & Crafts", address: "993 Amsterdam Ave, New York, NY 10025", coords: [40.8021, -73.9644], hours: "Tue–Sun: 11:00 AM – 9:00 PM", price: "~$75–$95 one-time wheel throwing class", ticketStatus: "required", ticketLabel: "Advance Ticket Required", bookingUrl: "https://www.mugipottery.com/", notes: "Hands-on Upper West Side ceramics studio offering beginner wheel-throwing and hand-building workshops." },
-            { id: 8, name: "Roosevelt Island Tramway & Night Walk", category: "Sightseeing", address: "E 59th St & 2nd Ave, New York, NY 10022", coords: [40.7614, -73.9642], hours: "Sun–Thu: 6:00 AM – 2:00 AM; Fri–Sat: 6:00 AM – 3:30 AM", price: "$2.90 each way (OMNY / MetroCard)", ticketStatus: "walk-in", ticketLabel: "Walk-In / Tap OMNY", bookingUrl: "https://rioc.ny.gov/302/Tram", notes: "At night: ride at dusk/night for Midtown skyline views, walk south to Four Freedoms Park (open until 7 PM) or Panorama Room rooftop lounge at Graduate Hotel." },
-            { id: 9, name: "Panorama Room (Roosevelt Island Nightlife)", category: "Nightlife & Music", address: "22 N Loop Rd (18th Fl, Graduate Hotel), Roosevelt Island, NY 10044", coords: [40.7554, -73.9562], hours: "Tue–Thu: 5:00 PM – 12:00 AM; Fri–Sat: 5:00 PM – 1:00 AM; Sun: 3:00 PM – 11:00 PM", price: "$20–$26 cocktails", ticketStatus: "recommended", ticketLabel: "Advance Reservation Recommended", bookingUrl: "https://www.panoramaroomnyc.com/", notes: "360-degree floor-to-ceiling views of Manhattan and Queens—the premier evening stop right off the Roosevelt Island Tram." },
-            { id: 10, name: "The Lawn Club", category: "Active & Games", address: "1 Fulton St, New York, NY 10038", coords: [40.7069, -74.0036], hours: "Mon–Fri: 3:00 PM – 11:00 PM; Sat–Sun: 12:00 PM – 12:00 AM", price: "Free bar entry; ~$75–$250/hr private turf lawn", ticketStatus: "recommended", ticketLabel: "Advance Lawn Booking Recommended", bookingUrl: "https://www.thelawnclubnyc.com/", notes: "Indoor/outdoor Seaport social club with private astroturf lawns for bocce, cornhole, croquet, and putting." },
-            { id: 11, name: "Bank of America Winter Village at Bryant Park", category: "Active & Games", address: "42nd St & 6th Ave, New York, NY 10018", coords: [40.7536, -73.9832], hours: "Daily: 8:00 AM – 10:00 PM (until midnight select weekends)", price: "Free admission (own skates); $18–$55 skate rental", ticketStatus: "required", ticketLabel: "Advance Timed Reservation Required", bookingUrl: "https://bryantpark.org/activities/bank-of-america-winter-village-at-bryant-park", notes: "Reserve a free timed skate slot online even if bringing your own skates; surrounded by holiday shops and The Lodge." },
-            { id: 12, name: "American Museum of Natural History", category: "Museums & History", address: "200 Central Park West, New York, NY 10024", coords: [40.7813, -73.9740], hours: "Daily: 10:00 AM – 5:30 PM", price: "$28 general admission (Pay-what-you-wish for NY/NJ/CT residents)", ticketStatus: "required", ticketLabel: "Advance Timed Reservation Required", bookingUrl: "https://www.amnh.org/plan-your-visit", notes: "Timed-entry reservations required online even for NY/NJ/CT pay-what-you-wish tickets; includes the Richard Gilder Center." },
-            { id: 13, name: "Space Billiards", category: "Active & Games", address: "34 W 32nd St, 12th Fl, New York, NY 10001", coords: [40.7476, -73.9871], hours: "Daily: 12:00 PM – 4:00 AM", price: "~$18–$28/hr per table", ticketStatus: "walk-in", ticketLabel: "Walk-In / Table Waitlist", bookingUrl: "https://www.spacebilliards.com/", notes: "Penthouse Koreatown pool hall with skyline windows, craft cocktails, Korean bar bites, and late-night hours." },
-            { id: 14, name: "Nespresso Boutique Flatiron", category: "Sightseeing", address: "935 Broadway, New York, NY 10010", coords: [40.7402, -73.9896], hours: "Mon–Sat: 10:00 AM – 7:00 PM; Sun: 11:00 AM – 6:00 PM", price: "Free tasting bar; retail & cafe pricing", ticketStatus: "walk-in", ticketLabel: "Walk-In / No Ticket Needed", bookingUrl: "https://www.nespresso.com/us/en/store-locator", notes: "Flagship Flatiron boutique featuring a complimentary espresso tasting bar, limited-edition pods, and machine demos." },
-            { id: 15, name: "Intrepid Sea, Air & Space Museum", category: "Museums & History", address: "Pier 86, W 46th St & 12th Ave, New York, NY 10036", coords: [40.7645, -73.9996], hours: "Daily: 10:00 AM – 5:00 PM", price: "$36 adult general admission", ticketStatus: "recommended", ticketLabel: "Advance Ticket Recommended", bookingUrl: "https://intrepidmuseum.org/plan-your-visit", notes: "Explore the WWII aircraft carrier USS Intrepid, Space Shuttle Enterprise pavilion, British Airways Concorde, and submarine Growler." },
-            { id: 16, name: "TWA Hotel at JFK Airport", category: "Sightseeing", address: "One Idlewild Dr, Queens, NY 11430", coords: [40.6458, -73.7764], hours: "Lobby & Connie Cocktail Lounge open daily (Rooftop pool 7:00 AM – 11:00 PM)", price: "Free lobby access; $25–$50 rooftop pool day pass", ticketStatus: "walk-in", ticketLabel: "Walk-In / Pool Pass Online", bookingUrl: "https://www.twahotel.com/", notes: "Eero Saarinen's 1962 mid-century flight center restored with a vintage Lockheed Constellation plane bar, sunken lounge, and heated runway-view rooftop pool." },
-            { id: 17, name: "Brooklyn Flea Holiday Market (DUMBO)", category: "Sightseeing", address: "80 Pearl St (Manhattan Bridge Archway), Brooklyn, NY 11201", coords: [40.7024, -73.9875], hours: "Sat Nov 28 – Sun Nov 29: 10:00 AM – 5:00 PM", price: "Free entry", ticketStatus: "walk-in", ticketLabel: "Walk-In / Free Admission", bookingUrl: "https://www.brooklynflea.com/", notes: "Opening holiday weekend under the Manhattan Bridge Archway with 80+ vintage, jewelry, art, and local food vendors.", isWeekendDrop: true, expiresAt: "2026-11-30T04:59:00Z" },
-            { id: 18, name: "Steps on Broadway Weekend Drop-In Dance Class", category: "Active & Games", address: "2121 Broadway, 3rd Fl, New York, NY 10023", coords: [40.7805, -73.9815], hours: "Fri–Sun: Classes hourly 10:00 AM – 6:30 PM", price: "$25 single drop-in class", ticketStatus: "recommended", ticketLabel: "Advance Sign-Up Recommended", bookingUrl: "https://www.stepsnyc.com/classes/", notes: "Iconic Upper West Side dance studio offering beginner-to-advanced drop-in Street Jazz, Contemporary, Hip-Hop, and Theater Dance.", isWeekendDrop: true, expiresAt: "2026-11-30T04:59:00Z" },
-            { id: 19, name: "Sana Sana Holiday Market & Sketching Salsa at MCNY", category: "Art & Crafts", address: "1220 5th Ave, New York, NY 10029", coords: [40.7925, -73.9519], hours: "Sat Nov 28: 11:00 AM – 5:00 PM", price: "Free market entry ($20 suggested museum admission)", ticketStatus: "walk-in", ticketLabel: "Walk-In / RSVP Online", bookingUrl: "https://www.mcny.org/events", notes: "Museum of the City of New York hosts local Latinx makers, live sketching sessions, and salsa music across Fifth Avenue from Central Park.", isWeekendDrop: true, expiresAt: "2026-11-30T04:59:00Z" },
-            { id: 20, name: "The Met Cloisters", category: "Museums & History", address: "99 Margaret Corbin Dr, New York, NY 10040", coords: [40.8649, -73.9317], hours: "Thu–Tue: 10:00 AM – 4:30 PM (Closed Wed)", price: "Pay-what-you-wish (NY residents); $30 general", ticketStatus: "walk-in", ticketLabel: "Walk-In / No Advance Ticket", bookingUrl: "https://www.metmuseum.org/visit/plan-your-visit/met-cloisters", notes: "Medieval art branch of The Met inside reconstructed European cloisters overlooking the Hudson River; easy A train ride from the UWS." },
-            { id: 21, name: "Mercer Labs", category: "Art & Crafts", address: "21 Dey St, New York, NY 10007", coords: [40.7105, -74.0108], hours: "Sun–Thu: 10:00 AM – 8:00 PM; Fri–Sat: 10:00 AM – 10:00 PM", price: "~$52 general admission", ticketStatus: "recommended", ticketLabel: "Advance Ticket Recommended", bookingUrl: "https://www.mercerlabs.com/", notes: "15 interactive rooms of light, spatial sound, infinity mirrors, and a giant digital projection ball pit in FiDi." },
-            { id: 22, name: "Royal Palms Shuffleboard Club", category: "Active & Games", address: "514 Union St, Brooklyn, NY 11215", coords: [40.6782, -73.9871], hours: "Mon–Fri: 6:00 PM – 12:00 AM; Sat–Sun: 12:00 PM – 1:00 AM", price: "Free entry; ~$40/hr per court", ticketStatus: "walk-in", ticketLabel: "Walk-In / No Advance Ticket", bookingUrl: "https://www.royalpalmsshuffle.com/brooklyn", notes: "Tropical-themed Gowanus warehouse with regulation floor shuffleboard courts, rotating food trucks, and weekend DJs." },
-            { id: 23, name: "Nitehawk Cinema Prospect Park", category: "Active & Games", address: "188 Prospect Park W, Brooklyn, NY 11215", coords: [40.6606, -73.9803], hours: "Daily: Showtimes ~11:00 AM – 11:30 PM", price: "~$17–$20 per ticket", ticketStatus: "recommended", ticketLabel: "Advance Ticket Recommended", bookingUrl: "https://nitehawkcinema.com/prospectpark/", notes: "Dine-in indie and first-run cinema with tableside food service and a retro arcade lobby bar right across from Prospect Park." },
-            { id: 24, name: "Little Island", category: "Sightseeing", address: "Pier 55 at Hudson River Park (W 13th St), New York, NY 10014", coords: [40.7421, -74.0104], hours: "Daily: 6:00 AM – 9:00 PM", price: "Free", ticketStatus: "walk-in", ticketLabel: "Walk-In / Free Admission", bookingUrl: "https://littleisland.org/", notes: "Public park suspended on tulip-shaped concrete pilings over the Hudson; pairs easily with Pier 57 Rooftop Park and The High Line." },
-            { id: 25, name: "Brooklyn Botanic Garden", category: "Sightseeing", address: "990 Washington Ave, Brooklyn, NY 11225", coords: [40.6694, -73.9624], hours: "Tue–Sun: 10:00 AM – 3:30 PM (later for seasonal evening trails)", price: "~$18–$22 general admission", ticketStatus: "recommended", ticketLabel: "Advance Ticket Recommended", bookingUrl: "https://www.bbg.org/visit", notes: "52 acres of specialty gardens, tropical glass conservatories, and the seasonal Lightscape winter trail in Crown Heights." },
-            { id: 26, name: "Industry City", category: "Sightseeing", address: "220 36th St, Brooklyn, NY 11232", coords: [40.6565, -74.0074], hours: "Daily: 9:00 AM – 9:00 PM", price: "Free entry", ticketStatus: "walk-in", ticketLabel: "Walk-In / Free Entry", bookingUrl: "https://industrycity.com/", notes: "35-acre Sunset Park waterfront complex with open-air courtyards, Japan Village food hall, art studios, and weekend makers markets." },
-            { id: 27, name: "Bronx Zoo", category: "Sightseeing", address: "2300 Southern Blvd, Bronx, NY 10460", coords: [40.8506, -73.8770], hours: "Daily: 10:00 AM – 4:30 PM (Winter hours)", price: "~$34–$42 general admission (Free Wed timed entry)", ticketStatus: "required", ticketLabel: "Advance Ticket Required", bookingUrl: "https://bronxzoo.com/tickets", notes: "Largest metropolitan zoo in the US; book date-specific tickets in advance (free Wednesday tickets release Monday at 5:00 PM)." },
-            { id: 28, name: "Starbucks Reserve Roastery New York", category: "Sightseeing", address: "61 9th Ave, New York, NY 10011", coords: [40.7418, -74.0050], hours: "Mon–Thu: 7:00 AM – 9:00 PM; Fri: 7:00 AM – 10:00 PM; Sat: 8:00 AM – 10:00 PM; Sun: 8:00 AM – 9:00 PM", price: "Free entry; ~$6–$16 specialty coffee flights & pastries", ticketStatus: "walk-in", ticketLabel: "Walk-In / No Advance Ticket", bookingUrl: "https://www.starbucksreserve.com/locations/new-york-roastery", notes: "Three-level Meatpacking/Chelsea flagship roastery featuring copper roasting casks, siphon & Chemex coffee bars, and Princi Italian bakery." },
-            { id: 29, name: "Brooklyn Bridge Pedestrian Walkway", category: "Sightseeing", address: "Centre St & Chambers St (Manhattan) to Tillary St (Brooklyn), NY", coords: [40.7061, -73.9969], hours: "Open 24/7", price: "Free", ticketStatus: "walk-in", ticketLabel: "Walk-In / Free Admission", bookingUrl: "https://www.nyc.gov/html/dot/html/infrastructure/brooklyn-bridge.shtml", notes: "Elevated timber pedestrian boardwalk above traffic (~1.1 miles) with sweeping harbor, Statue of Liberty, and Lower Manhattan views." },
-            { id: 30, name: "Brooklyn Bridge Park", category: "Sightseeing", address: "334 Furman St, Brooklyn, NY 11201", coords: [40.7003, -73.9967], hours: "Daily: 6:00 AM – 1:00 AM", price: "Free", ticketStatus: "walk-in", ticketLabel: "Walk-In / Free Admission", bookingUrl: "https://brooklynbridgepark.org/", notes: "85-acre waterfront park spanning Piers 1–6 with waterfront lawns, promenade paths, Jane's Carousel, and sunset views across the East River." },
-            { id: 31, name: "Main Street Park (DUMBO Waterfront)", category: "Sightseeing", address: "Main St & Plymouth St, Brooklyn, NY 11201", coords: [40.7046, -73.9888], hours: "Daily: 6:00 AM – 1:00 AM", price: "Free", ticketStatus: "walk-in", ticketLabel: "Walk-In / Free Admission", bookingUrl: "https://brooklynbridgepark.org/places-to-see/main-street/", notes: "Scenic DUMBO waterfront lawn and Pebble Beach tucked directly between the Brooklyn and Manhattan Bridges." },
-            { id: 32, name: "New York Public Library (Stephen A. Schwarzman Building)", category: "Museums & History", address: "476 5th Ave (at 42nd St), New York, NY 10018", coords: [40.7532, -73.9822], hours: "Mon, Thu–Sat: 10:00 AM – 6:00 PM; Tue–Wed: 10:00 AM – 8:00 PM; Sun: 1:00 PM – 5:00 PM", price: "Free", ticketStatus: "walk-in", ticketLabel: "Walk-In / Free Admission", bookingUrl: "https://www.nypl.org/locations/schwarzman", notes: "Beaux-Arts flagship guarded by Patience and Fortitude lions; visit the Rose Main Reading Room and Polonsky Exhibition of NYPL Treasures." },
-            { id: 33, name: "Pier 57 Rooftop Park", category: "Sightseeing", address: "25 11th Ave (at W 15th St), New York, NY 10011", coords: [40.7436, -74.0101], hours: "Daily: 6:00 AM – 1:00 AM", price: "Free", ticketStatus: "walk-in", ticketLabel: "Walk-In / Free Admission", bookingUrl: "https://hudsonriverpark.org/locations/pier-57/", notes: "Two-acre public green roof overlooking Little Island and the Hudson River with lounge seating and Market 57 food hall downstairs." },
-            { id: 34, name: "The Elevated Acre", category: "Sightseeing", address: "55 Water St, New York, NY 10041", coords: [40.7034, -74.0091], hours: "Daily: 7:00 AM – 10:00 PM", price: "Free", ticketStatus: "walk-in", ticketLabel: "Walk-In / No Advance Ticket", bookingUrl: "https://www.55water.com/elevated-acre", notes: "Hidden one-acre rooftop meadow and amphitheater tucked three stories above Water Street with quiet East River and Brooklyn Bridge views." },
-            { id: 35, name: "Ford Foundation Atrium Garden", category: "Sightseeing", address: "320 E 43rd St, New York, NY 10017", coords: [40.7501, -73.9712], hours: "Mon–Fri: 8:00 AM – 6:00 PM; Sat: 11:00 AM – 6:00 PM (Closed Sun)", price: "Free", ticketStatus: "walk-in", ticketLabel: "Walk-In / Free Admission", bookingUrl: "https://www.fordfoundation.org/about/the-ford-foundation-center-for-social-justice/visitor-information/", notes: "Serene 12-story glass-enclosed indoor subtropical garden and reflecting pool in Midtown East—ideal for a quiet, warm reset year-round." },
-            { id: 36, name: "Paley Park", category: "Sightseeing", address: "3 E 53rd St, New York, NY 10022", coords: [40.7602, -73.9752], hours: "Daily: 8:00 AM – 8:00 PM (seasonal winter hours may close slightly earlier)", price: "Free", ticketStatus: "walk-in", ticketLabel: "Walk-In / Free Admission", bookingUrl: "https://www.pps.org/places/paley-park", notes: "Beloved Midtown pocket park framed by ivy walls, honey locust trees, and a 20-foot waterfall wall that drowns out city street noise." },
-            { id: 37, name: "Overstory", category: "Nightlife & Music", address: "70 Pine St, 64th Fl, New York, NY 10005", coords: [40.7065, -74.0077], hours: "Sun–Wed: 5:00 PM – 12:00 AM; Thu–Sat: 5:00 PM – 1:00 AM", price: "No cover; ~$22–$28 cocktails & mocktails", ticketStatus: "recommended", ticketLabel: "Advance Reservation Recommended", bookingUrl: "https://www.overstory-nyc.com/", notes: "64th-floor Art Deco cocktail lounge with a 360-degree wraparound outdoor terrace offering panoramic views of Manhattan, Brooklyn, and all three bridges." },
-            { id: 38, name: "Chelsea Market", category: "Sightseeing", address: "75 9th Ave, New York, NY 10011", coords: [40.7424, -74.0061], hours: "Daily: 7:00 AM – 2:00 AM (Vendor hours typically 10:00 AM – 9:00 PM)", price: "Free entry (pay-as-you-go for food & shops)", ticketStatus: "walk-in", ticketLabel: "Walk-In / No Advance Ticket", bookingUrl: "https://www.chelseamarket.com/", notes: "Historic Nabisco factory block turned indoor food hall and retail concourse with dozens of culinary stalls, indie shops, and direct access to The High Line and Little Island." },
+        const CSV_CANDIDATE_URLS = ['./data/nyc_activities.csv', './nyc_activities.csv'];
+        const ACTIVITIES_CACHE_KEY = 'nyc_activities_cache';
+        const ACTIVITIES_CACHE_META_KEY = 'nyc_activities_cache_updated_at';
+        const CUSTOM_SPOTS_STORAGE_KEY = 'nyc_custom_spots';
+        const LEGACY_CUSTOM_SPOT_KEYS = ['nyc_activities_custom_spots', 'customSpots'];
 
-            // Kosher Dining — Nice Sit-Down Restaurants (7)
-            { id: 39, name: "Reserve Cut", category: "Restaurants", address: "40 Broad St (2nd Fl, The Setai), New York, NY 10004", coords: [40.7058, -74.0117], hours: "Mon–Thu: 12:00 PM – 10:00 PM; Sun: 4:30 PM – 10:00 PM (Closed Fri–Sat)", price: "$$$ · Nice Sit-Down (Kosher Meat & Sushi)", ticketStatus: "recommended", ticketLabel: "Advance Reservation Recommended", bookingUrl: "https://www.reservecut.com/", notes: "Nice Sit-Down · Financial District: Upscale glatt steakhouse inside the Setai building featuring dry-aged steaks, Asian-fusion starters, and a full sushi bar." },
-            { id: 40, name: "Anixi", category: "Restaurants", address: "290 8th Ave, New York, NY 10001", coords: [40.7463, -73.9977], hours: "Mon–Thu: 5:00 PM – 10:30 PM; Sat: After Shabbat – 11:30 PM; Sun: 12:00 PM – 10:00 PM", price: "$$$ · Nice Sit-Down (Kosher Plant-Based)", ticketStatus: "recommended", ticketLabel: "Advance Reservation Recommended", bookingUrl: "https://www.anixinyc.com/", notes: "Nice Sit-Down · Chelsea: Stylish, upscale Mediterranean brasserie serving inventive plant-based dishes inspired by Greek, Turkish, Syrian, and Lebanese cuisine." },
-            { id: 41, name: "Le Basque", category: "Restaurants", address: "15 Union Square W, New York, NY 10003", coords: [40.7362, -73.9912], hours: "Mon–Thu: 5:00 PM – 10:30 PM; Sun: 12:00 PM – 9:30 PM (Closed Fri–Sat)", price: "$$$ · Nice Sit-Down (Kosher French-Spanish)", ticketStatus: "recommended", ticketLabel: "Advance Reservation Recommended", bookingUrl: "https://www.lebasquenyc.com/", notes: "Nice Sit-Down · Union Square: Refined French-Spanish dining room offering artisanal breads, pintxos, creative seafood-style plates, and curated wines." },
-            { id: 42, name: "Barnea Bistro", category: "Restaurants", address: "211 E 46th St, New York, NY 10017", coords: [40.7532, -73.9722], hours: "Mon–Thu: 12:00 PM – 10:00 PM; Sun: 5:00 PM – 10:00 PM (Closed Fri–Sat)", price: "$$$ · Nice Sit-Down (Kosher Meat Bistro)", ticketStatus: "recommended", ticketLabel: "Advance Reservation Recommended", bookingUrl: "https://www.barneabistro.com/", notes: "Nice Sit-Down · Midtown East: Contemporary fine-dining meat bistro with a sleek lounge vibe, seasonal small plates, and craft cocktails." },
-            { id: 43, name: "Le Marais", category: "Restaurants", address: "150 W 46th St, New York, NY 10036", coords: [40.7580, -73.9844], hours: "Mon–Thu: 12:00 PM – 10:30 PM; Fri: 12:00 PM – 2:30 PM; Sun: 12:00 PM – 10:30 PM", price: "$$$ · Nice Sit-Down (Kosher French Steakhouse)", ticketStatus: "recommended", ticketLabel: "Advance Reservation Recommended", bookingUrl: "https://www.lemarais.net/", notes: "Nice Sit-Down · Theater District: Classic Parisian-style steakhouse and butcher shop known for steak frites, house-made charcuterie, and dry-aged cuts." },
-            { id: 44, name: "Malka", category: "Restaurants", address: "161 W 72nd St, New York, NY 10023", coords: [40.7784, -73.9813], hours: "Mon–Thu: 5:00 PM – 10:30 PM; Sat: After Shabbat – 11:30 PM; Sun: 5:00 PM – 10:30 PM", price: "$$$ · Nice Sit-Down (Kosher Israeli)", ticketStatus: "recommended", ticketLabel: "Advance Reservation Recommended", bookingUrl: "https://www.malkanyc.com/", notes: "Nice Sit-Down · Upper West Side: Chef Eyal Shani's lively, high-energy Israeli restaurant featuring open-fire cooking, signature schnitzel, and roasted cauliflower." },
-            { id: 45, name: "Eighteen Restaurant", category: "Restaurants", address: "240 E 81st St, New York, NY 10028", coords: [40.7747, -73.9547], hours: "Mon–Thu: 12:00 PM – 10:00 PM; Sun: 12:00 PM – 10:00 PM (Closed Fri–Sat)", price: "$$$ · Nice Sit-Down (Kosher Meat & Sushi)", ticketStatus: "recommended", ticketLabel: "Advance Reservation Recommended", bookingUrl: "https://www.18restaurant.com/", notes: "Nice Sit-Down · Upper East Side: Polished neighborhood meat restaurant offering sushi, steaks, and classic American-continental entrees in a formal setting." },
-
-            // Kosher Dining — Take-Out Places (5)
-            { id: 46, name: "Pita Bar", category: "Restaurants", address: "150 Rivington St, New York, NY 10002", coords: [40.7196, -73.9856], hours: "Sun–Thu: 11:30 AM – 9:30 PM; Fri: 11:30 AM – 2:30 PM", price: "$ · Take-Out (Kosher Israeli)", ticketStatus: "walk-in", ticketLabel: "Walk-In / Take-Out", bookingUrl: "https://www.pitabarnyc.com/", notes: "Take-Out · Lower East Side: Counter-service Israeli spot serving fresh-baked pita stuffed with shawarma, falafel, sabich, and house salads." },
-            { id: 47, name: "Moshe's Falafel", category: "Restaurants", address: "94 W 46th St (at 6th Ave), New York, NY 10036", coords: [40.7574, -73.9826], hours: "Mon–Thu: 11:00 AM – 6:00 PM; Fri: 11:00 AM – 2:00 PM", price: "$ · Take-Out (Kosher Street Food)", ticketStatus: "walk-in", ticketLabel: "Walk-In / Take-Out", bookingUrl: "https://www.google.com/maps/search/?api=1&query=Moshes+Falafel+94+W+46th+St+New+York", notes: "Take-Out · Midtown West: Fast, no-frills lunch window famous for crispy falafel, creamy tahini, and hot fries." },
-            { id: 48, name: "Koshe Poke", category: "Restaurants", address: "43 E 34th St, New York, NY 10016", coords: [40.7475, -73.9821], hours: "Sun–Thu: 11:30 AM – 8:30 PM; Fri: 11:30 AM – 2:00 PM", price: "$$ · Take-Out (Kosher Poke & Sushi)", ticketStatus: "walk-in", ticketLabel: "Walk-In / Take-Out", bookingUrl: "https://www.koshepoke.com/", notes: "Take-Out · Murray Hill: Quick grab-and-go counter building customizable sushi burritos and raw fish poke bowls." },
-            { id: 49, name: "Simply Sushi", category: "Restaurants", address: "1201 Lexington Ave, New York, NY 10028", coords: [40.7764, -73.9576], hours: "Sun–Thu: 11:30 AM – 9:00 PM; Fri: 11:30 AM – 2:00 PM", price: "$$ · Take-Out (Kosher Sushi)", ticketStatus: "walk-in", ticketLabel: "Walk-In / Take-Out", bookingUrl: "https://www.simplysushinyc.com/", notes: "Take-Out · Upper East Side: Compact takeout counter specializing in fresh sashimi, poke salads, and specialty rolls." },
-            { id: 50, name: "Falafel Crunch", category: "Restaurants", address: "2547 Amsterdam Ave, New York, NY 10033", coords: [40.8515, -73.9301], hours: "Sun–Thu: 11:00 AM – 10:00 PM; Fri: 11:00 AM – 2:30 PM", price: "$ · Take-Out (Kosher Middle Eastern)", ticketStatus: "walk-in", ticketLabel: "Walk-In / Take-Out", bookingUrl: "https://www.google.com/maps/search/?api=1&query=Falafel+Crunch+2547+Amsterdam+Ave+New+York", notes: "Take-Out · Washington Heights: Fast-casual counter near Yeshiva University serving shawarma wraps, falafel platters, and Middle Eastern sides." },
-
-            // Kosher Dining — Regular Restaurants (9)
-            { id: 51, name: "The Original Buddha Bodai", category: "Restaurants", address: "5 Mott St, New York, NY 10013", coords: [40.7140, -73.9987], hours: "Daily: 11:00 AM – 9:30 PM", price: "$$ · Regular Restaurant (Kosher Vegetarian Chinese)", ticketStatus: "walk-in", ticketLabel: "Walk-In / Casual Sit-Down", bookingUrl: "https://www.buddhabodaivegetarian.com/", notes: "Regular Restaurant · Chinatown: Classic casual dim sum and vegetarian Chinese restaurant with an extensive menu of mock-meat and noodle dishes." },
-            { id: 52, name: "B&H Dairy", category: "Restaurants", address: "127 2nd Ave, New York, NY 10003", coords: [40.7285, -73.9877], hours: "Daily: 8:00 AM – 9:00 PM", price: "$ · Regular Restaurant (Kosher Dairy Luncheonette)", ticketStatus: "walk-in", ticketLabel: "Walk-In / Counter Seating", bookingUrl: "https://www.bandhdairy.com/", notes: "Regular Restaurant · East Village: Historic, cozy luncheonette counter serving homemade pierogies, blintzes, borscht, and challah melts." },
-            { id: 53, name: "Coletta", category: "Restaurants", address: "365 3rd Ave, New York, NY 10016", coords: [40.7411, -73.9813], hours: "Mon–Thu: 5:00 PM – 10:00 PM; Sat: After Shabbat – 11:00 PM; Sun: 12:00 PM – 9:30 PM", price: "$$ · Regular Restaurant (Kosher Vegan Italian)", ticketStatus: "recommended", ticketLabel: "Advance Reservation Recommended", bookingUrl: "https://www.colettanyc.com/", notes: "Regular Restaurant · Gramercy: Warm, brick-walled Italian eatery serving brick-oven pizzas, house-made pastas, and parve cheeses." },
-            { id: 54, name: "2nd Ave Deli", category: "Restaurants", address: "162 E 33rd St, New York, NY 10016", coords: [40.7452, -73.9791], hours: "Daily: 10:00 AM – 10:00 PM", price: "$$ · Regular Restaurant (Kosher Jewish Deli)", ticketStatus: "walk-in", ticketLabel: "Walk-In / Casual Sit-Down", bookingUrl: "https://www.2ndavedeli.com/", notes: "Regular Restaurant · Murray Hill: Iconic New York Jewish deli known for sky-high pastrami on rye, matzo ball soup, and knishes." },
-            { id: 55, name: "Tiberias", category: "Restaurants", address: "45 E 34th St, New York, NY 10016", coords: [40.7475, -73.9820], hours: "Mon–Thu: 12:00 PM – 10:00 PM; Sat: After Shabbat – 11:30 PM; Sun: 12:00 PM – 10:00 PM", price: "$$ · Regular Restaurant (Kosher Dairy & Fish)", ticketStatus: "walk-in", ticketLabel: "Walk-In / Casual Sit-Down", bookingUrl: "https://www.tiberiasny.com/", notes: "Regular Restaurant · Midtown South: Spacious dairy and fish restaurant offering Mediterranean mezze, wood-fired pizzas, shakshuka, and whole grilled fish." },
-            { id: 56, name: "Miznon Kosher", category: "Restaurants", address: "1410 Broadway, New York, NY 10018", coords: [40.7534, -73.9869], hours: "Mon–Thu: 11:30 AM – 9:30 PM; Fri: 11:30 AM – 2:30 PM; Sun: 12:00 PM – 9:00 PM", price: "$$ · Regular Restaurant (Kosher Israeli Street Food)", ticketStatus: "walk-in", ticketLabel: "Walk-In / Casual Sit-Down", bookingUrl: "https://www.miznonnyc.com/", notes: "Regular Restaurant · Garment District: Bustling street-food-style sit-down spot serving gourmet meat-filled pitas and roasted vegetables." },
-            { id: 57, name: "Noi Due Cafe", category: "Restaurants", address: "491 Columbus Ave, New York, NY 10024", coords: [40.7848, -73.9734], hours: "Mon–Thu: 12:00 PM – 10:00 PM; Fri: 9:00 AM – 2:00 PM; Sat: After Shabbat – 11:30 PM; Sun: 10:00 AM – 10:00 PM", price: "$$ · Regular Restaurant (Cholov Yisroel Italian)", ticketStatus: "recommended", ticketLabel: "Advance Reservation Recommended", bookingUrl: "https://www.noiduecafe.com/", notes: "Regular Restaurant · Upper West Side: Lively, casual Cholov Yisroel Italian cafe featuring wood-fired pizzas, pastas, and brunch plates." },
-            { id: 58, name: "Hummus Kitchen", category: "Restaurants", address: "1613 2nd Ave, New York, NY 10028", coords: [40.7765, -73.9525], hours: "Mon–Thu: 12:00 PM – 10:00 PM; Fri: 12:00 PM – 2:30 PM; Sun: 12:00 PM – 10:00 PM", price: "$$ · Regular Restaurant (Kosher Mediterranean)", ticketStatus: "walk-in", ticketLabel: "Walk-In / Casual Sit-Down", bookingUrl: "https://www.hummuskitchen.com/", notes: "Regular Restaurant · Upper East Side: Relaxed Mediterranean sit-down spot centered around warm hummus bowls, skewers, and fresh-baked pita." },
-            { id: 59, name: "Chop Chop", category: "Restaurants", address: "501 W 184th St, New York, NY 10033", coords: [40.8501, -73.9308], hours: "Sun–Thu: 12:00 PM – 11:00 PM; Fri: 11:30 AM – 2:30 PM; Sat: After Shabbat – 12:30 AM", price: "$$ · Regular Restaurant (Kosher Grill & Wok)", ticketStatus: "walk-in", ticketLabel: "Walk-In / Casual Sit-Down", bookingUrl: "https://www.chopchopnyc.com/", notes: "Regular Restaurant · Washington Heights: Casual uptown grill and wok spot offering burgers, wings, stir-fries, and deli sandwiches." }
-        ];
-
-        let staticActivities = [...DEFAULT_ACTIVITIES];
+        let staticActivities = [];
+        let customSpots = [];
         let syncedWeekendDrops = [];
-        let activities = [...staticActivities];
+        let activities = [];
+        let isLoadingActivities = true;
+        let dataSourceStatus = 'loading'; // 'loading' | 'live' | 'cache' | 'error'
+        let hasFittedInitialBounds = false;
 
         function escHtml(str) {
             return String(str ?? '')
@@ -508,10 +573,286 @@
             return 'https://www.google.com/maps';
         }
 
+        // Normalize a parsed CSV row or cached/custom activity object to the app's canonical shape
+        function normalizeActivityRow(row, idx, options = {}) {
+            if (!row || typeof row !== 'object') return null;
+
+            const name = row.name != null ? String(row.name).trim() : '';
+            const lat = Number(Array.isArray(row.coords) ? row.coords[0] : row.lat);
+            const lng = Number(Array.isArray(row.coords) ? row.coords[1] : row.lng);
+            if (!name || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+
+            const rawId = row.id;
+            let id;
+            if (options.preserveStringId && rawId != null && String(rawId).trim() !== '') {
+                id = String(rawId).trim();
+            } else {
+                const numericId = Number(rawId);
+                id = Number.isFinite(numericId) && numericId > 0 ? numericId : idx + 1;
+            }
+
+            const rawSubCategory = row.subCategory != null ? String(row.subCategory).trim() : '';
+            const subCategory = rawSubCategory.length > 0 ? rawSubCategory : null;
+
+            const isWeekendDrop =
+                row.isWeekendDrop === true ||
+                String(row.isWeekendDrop ?? '').trim().toLowerCase() === 'true';
+
+            const rawExpiresAt = row.expiresAt != null ? String(row.expiresAt).trim() : '';
+            const expiresAt = rawExpiresAt.length > 0 ? rawExpiresAt : null;
+
+            const rawTicketStatus = row.ticketStatus != null ? String(row.ticketStatus).trim().toLowerCase() : '';
+            const ticketStatus = TICKET_STYLES[rawTicketStatus] ? rawTicketStatus : 'walk-in';
+            const defaultTicketLabel =
+                ticketStatus === 'required'
+                    ? 'Advance Ticket Required'
+                    : ticketStatus === 'recommended'
+                        ? 'Advance Ticket Recommended'
+                        : 'Walk-In';
+
+            const normalized = {
+                id,
+                name,
+                category: row.category != null && String(row.category).trim() ? String(row.category).trim() : 'Sightseeing',
+                subCategory,
+                lat,
+                lng,
+                coords: [lat, lng],
+                address: row.address != null ? String(row.address).trim() : '',
+                hours: row.hours != null ? String(row.hours).trim() : '',
+                price: row.price != null ? String(row.price).trim() : '',
+                ticketStatus,
+                ticketLabel: row.ticketLabel != null && String(row.ticketLabel).trim() ? String(row.ticketLabel).trim() : defaultTicketLabel,
+                bookingUrl: row.bookingUrl != null ? String(row.bookingUrl).trim() : '',
+                notes: row.notes != null ? String(row.notes).trim() : '',
+                isWeekendDrop,
+                expiresAt
+            };
+
+            if (options.isCustom || row.isCustom) {
+                normalized.isCustom = true;
+                normalized.badge = row.badge || '★';
+            }
+
+            return normalized;
+        }
+
+        function loadCustomSpotsFromStorage() {
+            const loaded = [];
+            const seenIds = new Set();
+            const keys = [CUSTOM_SPOTS_STORAGE_KEY, ...LEGACY_CUSTOM_SPOT_KEYS];
+
+            for (const key of keys) {
+                try {
+                    const raw = localStorage.getItem(key);
+                    if (!raw) continue;
+                    const parsed = JSON.parse(raw);
+                    if (!Array.isArray(parsed)) continue;
+                    parsed.forEach((item, idx) => {
+                        const norm = normalizeActivityRow(item, idx, { preserveStringId: true, isCustom: true });
+                        if (norm && !seenIds.has(String(norm.id))) {
+                            seenIds.add(String(norm.id));
+                            loaded.push(norm);
+                        }
+                    });
+                } catch (err) {
+                    console.warn(`Could not read custom spots from ${key}:`, err);
+                }
+            }
+            customSpots = loaded;
+        }
+
+        function saveCustomSpotsToStorage() {
+            try {
+                localStorage.setItem(CUSTOM_SPOTS_STORAGE_KEY, JSON.stringify(customSpots));
+            } catch (err) {
+                console.warn('Could not save custom spots to localStorage:', err);
+            }
+        }
+
+        function openCustomSpotModal() {
+            const modal = document.getElementById('custom-spot-modal');
+            const form = document.getElementById('custom-spot-form');
+            if (form) form.reset();
+            const center = typeof map !== 'undefined' ? map.getCenter() : { lat: 40.7484, lng: -73.9857 };
+            const latEl = document.getElementById('cs-lat');
+            const lngEl = document.getElementById('cs-lng');
+            if (latEl) latEl.value = center.lat.toFixed(5);
+            if (lngEl) lngEl.value = center.lng.toFixed(5);
+            toggleCustomSpotSubCategory();
+            if (modal) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+        }
+
+        function closeCustomSpotModal() {
+            const modal = document.getElementById('custom-spot-modal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+
+        function toggleCustomSpotSubCategory() {
+            const cat = document.getElementById('cs-category')?.value;
+            const wrapper = document.getElementById('cs-subcategory-wrapper');
+            if (!wrapper) return;
+            wrapper.classList.toggle('hidden', cat !== 'Restaurants');
+        }
+
+        function handleCustomSpotSubmit(event) {
+            event.preventDefault();
+            const category = document.getElementById('cs-category')?.value || 'Sightseeing';
+            const subCategory = category === 'Restaurants' ? (document.getElementById('cs-subcategory')?.value || 'Regular') : null;
+            const ticketStatus = document.getElementById('cs-ticket-status')?.value || 'walk-in';
+            const ticketLabel =
+                ticketStatus === 'required'
+                    ? 'Advance Ticket Required'
+                    : ticketStatus === 'recommended'
+                        ? 'Advance Ticket Recommended'
+                        : 'Walk-In';
+
+            const spot = normalizeActivityRow(
+                {
+                    id: `custom-${Date.now()}`,
+                    name: document.getElementById('cs-name')?.value,
+                    category,
+                    subCategory,
+                    address: document.getElementById('cs-address')?.value,
+                    lat: Number(document.getElementById('cs-lat')?.value),
+                    lng: Number(document.getElementById('cs-lng')?.value),
+                    hours: document.getElementById('cs-hours')?.value || 'See website',
+                    price: document.getElementById('cs-price')?.value || 'Varies',
+                    ticketStatus,
+                    ticketLabel,
+                    bookingUrl: document.getElementById('cs-url')?.value || '',
+                    notes: document.getElementById('cs-notes')?.value || 'Custom saved spot.',
+                    isWeekendDrop: false,
+                    expiresAt: null
+                },
+                customSpots.length,
+                { preserveStringId: true, isCustom: true }
+            );
+
+            if (!spot) return;
+
+            customSpots = [spot, ...customSpots];
+            saveCustomSpotsToStorage();
+            closeCustomSpotModal();
+            rebuildMergedActivities();
+            focusActivity(spot.id);
+        }
+
+        function deleteCustomSpot(id) {
+            customSpots = customSpots.filter(s => String(s.id) !== String(id));
+            saveCustomSpotsToStorage();
+            if (String(activeActivityId) === String(id)) {
+                activeActivityId = null;
+            }
+            rebuildMergedActivities();
+        }
+
+        function showDataStatusBanner(message) {
+            const banner = document.getElementById('data-status-banner');
+            const textEl = document.getElementById('data-status-banner-text');
+            if (textEl) textEl.textContent = message;
+            if (banner) {
+                banner.classList.remove('hidden');
+                banner.classList.add('flex');
+                if (typeof lucide !== 'undefined') lucide.createIcons();
+            }
+        }
+
+        function dismissDataStatusBanner() {
+            const banner = document.getElementById('data-status-banner');
+            if (banner) {
+                banner.classList.add('hidden');
+                banner.classList.remove('flex');
+            }
+        }
+
+        function readActivitiesCache() {
+            try {
+                const raw = localStorage.getItem(ACTIVITIES_CACHE_KEY);
+                if (!raw) return null;
+                const parsed = JSON.parse(raw);
+                const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.activities) ? parsed.activities : null);
+                if (!list || list.length === 0) return null;
+                const normalized = list
+                    .map((item, idx) => normalizeActivityRow(item, idx))
+                    .filter(Boolean);
+                return normalized.length > 0 ? normalized : null;
+            } catch (err) {
+                console.warn('Could not read activities cache from localStorage:', err);
+                return null;
+            }
+        }
+
+        function writeActivitiesCache(items) {
+            try {
+                localStorage.setItem(ACTIVITIES_CACHE_KEY, JSON.stringify(items));
+                localStorage.setItem(ACTIVITIES_CACHE_META_KEY, new Date().toISOString());
+            } catch (err) {
+                console.warn('Could not write activities cache to localStorage:', err);
+            }
+        }
+
+        function parseActivitiesCsv(csvText) {
+            if (typeof csvText !== 'string' || !csvText.trim() || csvText.trim().startsWith('<')) {
+                throw new Error('Response is not valid CSV content.');
+            }
+            if (typeof Papa === 'undefined') {
+                throw new Error('PapaParse library failed to load.');
+            }
+
+            const result = Papa.parse(csvText, {
+                header: true,
+                skipEmptyLines: true,
+                dynamicTyping: true
+            });
+
+            const fields = result.meta?.fields || [];
+            if (!fields.includes('name') || !fields.includes('lat') || !fields.includes('lng')) {
+                throw new Error('CSV is missing required columns (name, lat, lng).');
+            }
+
+            if (Array.isArray(result.errors) && result.errors.length > 0) {
+                console.warn('CSV parse warnings:', result.errors);
+            }
+
+            const normalized = (result.data || [])
+                .map((row, idx) => normalizeActivityRow(row, idx))
+                .filter(Boolean);
+
+            if (normalized.length === 0) {
+                throw new Error('CSV contained no valid activity rows.');
+            }
+
+            return normalized;
+        }
+
+        function fitInitialMapBounds() {
+            if (typeof map === 'undefined') return;
+            map.invalidateSize();
+            const visibleInitial = getFilteredActivities();
+            if (visibleInitial.length === 0) return;
+            const initialBounds = L.latLngBounds(visibleInitial.map(a => a.coords));
+            const isMobile = window.innerWidth < 768;
+            const leftPad = isMobile ? 32 : 460;
+            const bottomPad = isMobile ? Math.round(window.innerHeight * (SHEET_SNAPS[mobileSheetState] / 100)) + 20 : 55;
+            map.fitBounds(initialBounds, {
+                paddingTopLeft: [leftPad, 70],
+                paddingBottomRight: [32, bottomPad]
+            });
+            hasFittedInitialBounds = true;
+        }
+
         function rebuildMergedActivities() {
-            activities = [...syncedWeekendDrops, ...staticActivities];
+            activities = [...syncedWeekendDrops, ...customSpots, ...staticActivities];
             updateWeekendDropControls();
             renderCategoryFilters();
+            renderRestaurantSubCategoryFilters();
             updateView();
         }
 
@@ -524,31 +865,64 @@
             return activities.map(a => a.name).filter(Boolean);
         };
 
-        // Normalize coordinates whether JSON uses `coords: [lat, lng]` or `lat` & `lng` fields
-        function normalizeActivity(item, idx) {
-            const coords = Array.isArray(item.coords) && item.coords.length === 2
-                ? item.coords
-                : [Number(item.lat), Number(item.lng)];
-            return {
-                ...item,
-                id: item.id || idx + 1,
-                coords
-            };
-        }
+        // Fetch live synced CSV with cache-busting and offline localStorage cache fallback
+        async function loadActivitiesFromCsv() {
+            isLoadingActivities = true;
+            dataSourceStatus = 'loading';
+            updateView();
 
-        // Fetch live ./activities.json when hosted on GitHub Pages (falls back cleanly in local preview)
-        async function loadActivitiesFromGitHubJson() {
-            if (!window.location.protocol.startsWith('http')) return;
-            try {
-                const res = await fetch(`./activities.json?v=${Date.now()}`, { cache: 'no-store' });
-                if (!res.ok) return;
-                const data = await res.json();
-                if (Array.isArray(data) && data.length > 0) {
-                    staticActivities = data.map(normalizeActivity);
+            let lastError = null;
+            for (const baseUrl of CSV_CANDIDATE_URLS) {
+                try {
+                    const url = `${baseUrl}?t=${Date.now()}`;
+                    const res = await fetch(url, { cache: 'no-store' });
+                    if (!res.ok) {
+                        throw new Error(`HTTP ${res.status} fetching ${baseUrl}`);
+                    }
+                    const csvText = await res.text();
+                    const parsedActivities = parseActivitiesCsv(csvText);
+
+                    staticActivities = parsedActivities;
+                    isLoadingActivities = false;
+                    dataSourceStatus = 'live';
+                    writeActivitiesCache(parsedActivities);
+                    dismissDataStatusBanner();
                     rebuildMergedActivities();
+
+                    if (!hasFittedInitialBounds) {
+                        setTimeout(fitInitialMapBounds, 120);
+                    }
+                    return;
+                } catch (err) {
+                    lastError = err;
                 }
-            } catch (_) {
-                // Keep embedded DEFAULT_ACTIVITIES when running standalone without a server
+            }
+
+            console.warn('Live CSV fetch failed; checking offline localStorage cache:', lastError);
+            const cached = readActivitiesCache();
+            isLoadingActivities = false;
+
+            if (cached && cached.length > 0) {
+                staticActivities = cached;
+                dataSourceStatus = 'cache';
+                const cachedAt = localStorage.getItem(ACTIVITIES_CACHE_META_KEY);
+                const timeLabel = cachedAt
+                    ? new Date(cachedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+                    : null;
+                showDataStatusBanner(
+                    timeLabel
+                        ? `Offline cache (${timeLabel}) — live CSV unavailable.`
+                        : 'Offline mode: showing cached spots.'
+                );
+                rebuildMergedActivities();
+                if (!hasFittedInitialBounds) {
+                    setTimeout(fitInitialMapBounds, 120);
+                }
+            } else {
+                staticActivities = [];
+                dataSourceStatus = 'error';
+                showDataStatusBanner('Could not load live CSV and no offline cache is saved.');
+                rebuildMergedActivities();
             }
         }
 
@@ -621,6 +995,7 @@
         // 3. STATE, FILTERING & WEEKEND DROP EXPIRATION
         // ==========================================
         let selectedCategory = "All";
+        let selectedRestaurantSubCategory = "All";
         let searchQuery = "";
         let onlyWeekendDrops = false;
         let showExpired = false;
@@ -629,7 +1004,9 @@
 
         function isExpired(item) {
             if (!item.expiresAt) return false;
-            return new Date() > new Date(item.expiresAt);
+            const expiry = new Date(item.expiresAt);
+            if (Number.isNaN(expiry.getTime())) return false;
+            return new Date() > expiry;
         }
 
         function getFilteredActivities() {
@@ -637,9 +1014,12 @@
                 if (!showExpired && isExpired(item)) return false;
                 if (onlyWeekendDrops && !item.isWeekendDrop) return false;
                 if (selectedCategory !== "All" && item.category !== selectedCategory) return false;
+                if (selectedCategory === "Restaurants" && selectedRestaurantSubCategory !== "All") {
+                    if (item.subCategory !== selectedRestaurantSubCategory) return false;
+                }
                 if (searchQuery.trim() !== "") {
                     const q = searchQuery.toLowerCase();
-                    const hay = `${item.name} ${item.category} ${item.address} ${item.notes} ${item.price}`.toLowerCase();
+                    const hay = `${item.name} ${item.category} ${item.subCategory || ''} ${item.address} ${item.notes} ${item.price}`.toLowerCase();
                     if (!hay.includes(q)) return false;
                 }
                 return true;
@@ -690,9 +1070,11 @@
         // 4. CATEGORY PILLS & CARDS RENDERING
         // ==========================================
         const CATEGORIES = ["All", "Museums & History", "Art & Crafts", "Nightlife & Music", "Active & Games", "Sightseeing", "Restaurants"];
+        const RESTAURANT_SUBCATEGORIES = ["All", "Nice Sit-Down", "Take-Out", "Regular"];
 
         function renderCategoryFilters() {
             const container = document.getElementById('category-filters');
+            if (!container) return;
             container.innerHTML = CATEGORIES.map(cat => {
                 const isSelected = selectedCategory === cat;
                 const dotColor = CATEGORY_COLORS[cat];
@@ -704,9 +1086,40 @@
             }).join('');
         }
 
+        function renderRestaurantSubCategoryFilters() {
+            const container = document.getElementById('restaurant-subcategory-filters');
+            if (!container) return;
+            if (selectedCategory !== "Restaurants") {
+                container.classList.add('hidden');
+                container.classList.remove('flex');
+                container.innerHTML = '';
+                return;
+            }
+            container.classList.remove('hidden');
+            container.classList.add('flex');
+            container.innerHTML = RESTAURANT_SUBCATEGORIES.map(sub => {
+                const isSelected = selectedRestaurantSubCategory === sub;
+                const label = sub === "All" ? "All Dining" : sub;
+                const cls = isSelected
+                    ? "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-rose-500 text-white shadow-xs transition-all cursor-pointer shrink-0"
+                    : "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-rose-500/10 text-rose-900 border border-rose-500/20 hover:bg-rose-500/18 transition-all cursor-pointer shrink-0";
+                return `<button onclick="selectRestaurantSubCategory('${sub}')" class="${cls}"><span>${label}</span></button>`;
+            }).join('');
+        }
+
         function selectCategory(cat) {
             selectedCategory = cat;
+            if (cat !== "Restaurants") {
+                selectedRestaurantSubCategory = "All";
+            }
             renderCategoryFilters();
+            renderRestaurantSubCategoryFilters();
+            updateView();
+        }
+
+        function selectRestaurantSubCategory(sub) {
+            selectedRestaurantSubCategory = sub;
+            renderRestaurantSubCategoryFilters();
             updateView();
         }
 
@@ -714,9 +1127,12 @@
             const color = CATEGORY_COLORS[item.category] || "#007AFF";
             const badgeClass = TICKET_STYLES[item.ticketStatus] || TICKET_STYLES["walk-in"];
             const pinLabel = escHtml(item.badge || item.id);
+            const categoryText = item.subCategory
+                ? `${escHtml(item.category)} · ${escHtml(item.subCategory)}`
+                : escHtml(item.category);
             const dropBadge = item.isWeekendDrop
                 ? `<span class="inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">✨ ${item.isSyncedDrop ? 'Synced Drop' : 'Weekend Drop'}</span>`
-                : "";
+                : (item.isCustom ? `<span class="inline-block px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold">★ Custom</span>` : "");
             const sourceCitation = item.sourceUrl
                 ? `<div class="pt-1"><a href="${escHtml(safeUrl(item.sourceUrl))}" target="_blank" rel="noopener noreferrer" class="text-[10px] font-semibold text-[#007AFF] hover:underline">Verified Source ↗</a></div>`
                 : "";
@@ -724,7 +1140,7 @@
             return `
                 <div class="w-[255px] text-[#1c1c1e]">
                     <div class="flex items-center justify-between gap-2 mb-1">
-                        <span class="text-[10px] font-bold uppercase tracking-wider" style="color:${color}">#${pinLabel} · ${escHtml(item.category)}</span>
+                        <span class="text-[10px] font-bold uppercase tracking-wider" style="color:${color}">#${pinLabel} · ${categoryText}</span>
                         ${dropBadge}
                     </div>
                     <h3 class="text-[14px] font-bold leading-snug mb-1">${escHtml(item.name)}</h3>
@@ -748,8 +1164,35 @@
         }
 
         function updateView() {
+            const listEl = document.getElementById('activity-list');
+            const countEl = document.getElementById('results-count');
+
+            if (isLoadingActivities) {
+                if (countEl) countEl.textContent = 'Loading places...';
+                if (listEl) {
+                    listEl.innerHTML = `
+                        <div class="flex items-center justify-center gap-2 py-3 text-xs font-medium text-[#636366]">
+                            <span class="inline-block w-3.5 h-3.5 border-2 border-[#007AFF]/30 border-t-[#007AFF] rounded-full animate-spin"></span>
+                            <span>Loading latest NYC spots...</span>
+                        </div>
+                        ${[1, 2, 3, 4].map(() => `
+                            <div class="p-3.5 rounded-2xl bg-white/70 border border-black/[0.05] space-y-2 animate-pulse">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-6 h-6 rounded-full bg-black/[0.08]"></div>
+                                    <div class="h-3 w-28 rounded-full bg-black/[0.08]"></div>
+                                </div>
+                                <div class="h-4 w-3/4 rounded-full bg-black/[0.1]"></div>
+                                <div class="h-3 w-1/2 rounded-full bg-black/[0.07]"></div>
+                                <div class="h-3 w-full rounded-full bg-black/[0.06]"></div>
+                            </div>
+                        `).join('')}
+                    `;
+                }
+                return;
+            }
+
             const filtered = getFilteredActivities();
-            document.getElementById('results-count').textContent = `${filtered.length} place${filtered.length === 1 ? '' : 's'}`;
+            if (countEl) countEl.textContent = `${filtered.length} place${filtered.length === 1 ? '' : 's'}`;
 
             // Clear and re-render markers
             Object.values(markersMap).forEach(m => map.removeLayer(m));
@@ -780,13 +1223,22 @@
             });
 
             // Render Sidebar Cards
-            const listEl = document.getElementById('activity-list');
             if (filtered.length === 0) {
+                if (dataSourceStatus === 'error' && activities.length === 0) {
+                    listEl.innerHTML = `
+                        <div class="text-center py-8 px-4">
+                            <p class="text-sm font-semibold text-gray-700 mb-1">Couldn't load places</p>
+                            <p class="text-xs text-gray-500 mb-3">Check your connection and try loading the live CSV again.</p>
+                            <button onclick="loadActivitiesFromCsv()" class="px-3.5 py-1.5 rounded-full bg-[#007AFF] text-white text-xs font-semibold cursor-pointer">Retry</button>
+                        </div>
+                    `;
+                    return;
+                }
                 listEl.innerHTML = `
                     <div class="text-center py-8 px-4">
                         <p class="text-sm font-semibold text-gray-700 mb-1">No matching places</p>
                         <p class="text-xs text-gray-500 mb-3">Try clearing your search or category filters.</p>
-                        <button onclick="resetFilters()" class="px-3.5 py-1.5 rounded-full bg-[#007AFF] text-white text-xs font-semibold">Reset Filters</button>
+                        <button onclick="resetFilters()" class="px-3.5 py-1.5 rounded-full bg-[#007AFF] text-white text-xs font-semibold cursor-pointer">Reset Filters</button>
                     </div>
                 `;
                 return;
@@ -798,8 +1250,14 @@
                 const isSelected = String(activeActivityId) === String(item.id);
                 const idStr = escHtml(item.id);
                 const pinText = escHtml(item.badge || item.id);
+                const subCatTag = item.subCategory
+                    ? `<span class="px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200/80 text-[10px] font-semibold shrink-0">${escHtml(item.subCategory)}</span>`
+                    : "";
                 const dropTag = item.isWeekendDrop
-                    ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">✨ ${item.isSyncedDrop ? 'Synced Drop' : 'Weekend Drop'}</span>`
+                    ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold shrink-0">✨ ${item.isSyncedDrop ? 'Synced Drop' : 'Weekend Drop'}</span>`
+                    : (item.isCustom ? `<span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold shrink-0">★ Custom</span>` : "");
+                const customDeleteBtn = item.isCustom
+                    ? `<button data-delete-custom="${idStr}" class="text-[10px] font-semibold text-rose-600 hover:underline mr-2 cursor-pointer">Remove</button>`
                     : "";
 
                 return `
@@ -810,11 +1268,12 @@
                                  : "bg-white/80 hover:bg-white border-black/[0.05] shadow-xs"
                          }">
                         <div class="flex items-center justify-between gap-2 mb-1">
-                            <div class="flex items-center gap-2 min-w-0">
+                            <div class="flex items-center gap-1.5 min-w-0">
                                 <span class="w-6 h-6 rounded-full text-white text-[10px] font-bold flex items-center justify-center shrink-0" style="background:${color}">
                                     ${pinText}
                                 </span>
                                 <span class="text-[11px] font-semibold text-gray-500 truncate">${escHtml(item.category)}</span>
+                                ${subCatTag}
                             </div>
                             ${dropTag}
                         </div>
@@ -826,11 +1285,14 @@
                         </div>
                         <p class="text-[11px] text-gray-600 line-clamp-2 mb-2">${escHtml(item.notes)}</p>
                         <div class="flex items-center justify-between pt-1.5 border-t border-black/[0.05] text-[11px]">
-                            <span class="text-gray-500 truncate max-w-[215px]" title="${escHtml(item.hours)}">${escHtml(item.hours)}</span>
-                            <a href="${escHtml(safeUrl(item.bookingUrl))}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"
-                               class="font-semibold text-[#007AFF] hover:underline shrink-0">
-                                Link ↗
-                            </a>
+                            <span class="text-gray-500 truncate max-w-[195px]" title="${escHtml(item.hours)}">${escHtml(item.hours)}</span>
+                            <div class="flex items-center shrink-0">
+                                ${customDeleteBtn}
+                                <a href="${escHtml(safeUrl(item.bookingUrl))}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"
+                                   class="font-semibold text-[#007AFF] hover:underline shrink-0">
+                                    Link ↗
+                                </a>
+                            </div>
                         </div>
                     </div>
                 `;
@@ -839,6 +1301,13 @@
             listEl.querySelectorAll('.activity-card-item').forEach(cardEl => {
                 cardEl.addEventListener('click', () => {
                     focusActivity(cardEl.getAttribute('data-focus-id'));
+                });
+            });
+
+            listEl.querySelectorAll('[data-delete-custom]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    deleteCustomSpot(btn.getAttribute('data-delete-custom'));
                 });
             });
         }
@@ -1031,33 +1500,32 @@
 
         function resetFilters() {
             selectedCategory = "All";
+            selectedRestaurantSubCategory = "All";
             searchQuery = "";
             onlyWeekendDrops = false;
             document.getElementById('search-input').value = "";
             updateWeekendDropControls();
             renderCategoryFilters();
+            renderRestaurantSubCategoryFilters();
             updateView();
             resetMapBounds();
         }
 
-        // Initial Render
+        document.getElementById('custom-spot-modal')?.addEventListener('click', (e) => {
+            if (e.target.id === 'custom-spot-modal') closeCustomSpotModal();
+        });
+
+        // Initial Render & Live CSV Load
         lucide.createIcons();
+        loadCustomSpotsFromStorage();
         updateWeekendDropControls();
         renderCategoryFilters();
+        renderRestaurantSubCategoryFilters();
         updateView();
-        loadActivitiesFromGitHubJson();
+        loadActivitiesFromCsv();
 
         setTimeout(() => {
             map.invalidateSize();
-            const visibleInitial = getFilteredActivities();
-            const initialBounds = L.latLngBounds(visibleInitial.map(a => a.coords));
-            const isMobile = window.innerWidth < 768;
-            const leftPad = isMobile ? 32 : 460;
-            const bottomPad = isMobile ? Math.round(window.innerHeight * (SHEET_SNAPS[mobileSheetState] / 100)) + 20 : 55;
-            map.fitBounds(initialBounds, {
-                paddingTopLeft: [leftPad, 70],
-                paddingBottomRight: [32, bottomPad]
-            });
         }, 150);
     </script>
     <script type="module" src="/weekend-drop-sync.js"></script>
