@@ -640,11 +640,11 @@ function showToast(message, type = 'info') {
   const el = document.createElement('div');
   const tone =
     type === 'error'
-      ? 'bg-rose-600 text-white'
+      ? 'bg-[#c81e1e] text-white'
       : type === 'success'
-        ? 'bg-[#1c1c1e] text-white'
-        : 'bg-white text-[#1c1c1e] border border-black/10';
-  el.className = `px-4 py-2.5 rounded-2xl text-xs font-semibold shadow-lg transition-all duration-300 ${tone}`;
+        ? 'bg-[#0e0e10] text-white border border-white/15'
+        : 'bg-white text-[#0e0e10] border border-[#0e0e10]/20';
+  el.className = `px-4 py-2.5 rounded-lg text-xs font-semibold shadow-lg transition-all duration-300 ${tone}`;
   el.textContent = message;
   host.appendChild(el);
   setTimeout(() => {
@@ -661,7 +661,7 @@ function setGenerateLoading(loading, statusText = '') {
     btn.disabled = loading;
     btn.innerHTML = loading
       ? `<span class="inline-block w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin"></span><span>Searching NYC Events...</span>`
-      : `<span>✨ Generate Weekend Drop Now</span>`;
+      : `<span>Generate Weekend Drop Now</span>`;
   }
   if (statusEl) {
     if (statusText) {
@@ -674,7 +674,7 @@ function setGenerateLoading(loading, statusText = '') {
 }
 
 function updateHeaderSyncState() {
-  const dot = document.getElementById('automate-live-dot');
+  const badge = document.getElementById('automate-live-dot');
   const now = new Date();
   const activeSynced = syncedDrops.filter(
     (d) =>
@@ -683,11 +683,13 @@ function updateHeaderSyncState() {
       (!d.expiresAt || new Date(d.expiresAt) > now)
   ).length;
 
-  if (dot) {
-    dot.className =
-      activeSynced > 0
-        ? 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse'
-        : 'w-2 h-2 rounded-full bg-amber-500';
+  if (badge) {
+    if (activeSynced > 0) {
+      badge.textContent = `${activeSynced}`;
+      badge.className = 'font-mono-tabular text-[10px] font-semibold text-[#00933c]';
+    } else {
+      badge.className = 'hidden';
+    }
   }
 }
 
@@ -697,12 +699,12 @@ function renderAuthBanner() {
 
   if (currentUser && isAdminUser) {
     container.innerHTML = `
-      <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-emerald-50/90 border border-emerald-200/80">
+      <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-white border border-[#00933c]/35">
         <div class="min-w-0">
-          <p class="text-[12px] font-semibold text-emerald-950 truncate">Signed in as ${escapeHtml(currentUser.email)}</p>
-          <p class="text-[11px] text-emerald-700">Live cloud sync &amp; Gemini automation unlocked</p>
+          <p class="text-[12px] font-semibold text-[#0e0e10] truncate">Signed in as ${escapeHtml(currentUser.email)}</p>
+          <p class="text-[11px] text-[#00933c] font-medium">Live cloud sync &amp; Gemini automation unlocked</p>
         </div>
-        <button id="fb-signout-btn" class="px-3 py-1.5 rounded-full text-[11px] font-semibold bg-white text-[#1c1c1e] border border-black/10 hover:bg-gray-50 cursor-pointer shrink-0">
+        <button id="fb-signout-btn" class="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-[#f4f4f2] text-[#0e0e10] border border-[#d4d4d8] hover:bg-[#e4e4e7] cursor-pointer shrink-0">
           Sign Out
         </button>
       </div>
@@ -710,12 +712,12 @@ function renderAuthBanner() {
     document.getElementById('fb-signout-btn')?.addEventListener('click', () => signOut(auth));
   } else if (currentUser && !isAdminUser) {
     container.innerHTML = `
-      <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-amber-50/90 border border-amber-200">
+      <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[#fccc0a]/20 border border-[#0e0e10]/20">
         <div class="min-w-0">
-          <p class="text-[12px] font-semibold text-amber-950 truncate">${escapeHtml(currentUser.email)} (Viewer)</p>
-          <p class="text-[11px] text-amber-800">Sign in with the map owner account to manage scheduled drops.</p>
+          <p class="text-[12px] font-semibold text-[#0e0e10] truncate">${escapeHtml(currentUser.email)} (Viewer)</p>
+          <p class="text-[11px] text-[#3f3f46]">Sign in with the map owner account to manage scheduled drops.</p>
         </div>
-        <button id="fb-signout-btn" class="px-3 py-1.5 rounded-full text-[11px] font-semibold bg-white text-[#1c1c1e] border border-black/10 hover:bg-gray-50 cursor-pointer shrink-0">
+        <button id="fb-signout-btn" class="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-white text-[#0e0e10] border border-[#d4d4d8] hover:bg-[#f4f4f2] cursor-pointer shrink-0">
           Switch Account
         </button>
       </div>
@@ -723,12 +725,12 @@ function renderAuthBanner() {
     document.getElementById('fb-signout-btn')?.addEventListener('click', () => signOut(auth));
   } else {
     container.innerHTML = `
-      <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-[#007AFF]/[0.08] border border-[#007AFF]/20">
+      <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-white border border-[#0039a6]/30">
         <div class="min-w-0">
-          <p class="text-[12px] font-semibold text-[#1c1c1e]">Owner Sign-In Required</p>
-          <p class="text-[11px] text-[#636366]">Sign in with Google to configure Gemini automation &amp; sync drops.</p>
+          <p class="text-[12px] font-semibold text-[#0e0e10]">Owner Sign-In Required</p>
+          <p class="text-[11px] text-[#52525b]">Sign in with Google to configure Gemini automation &amp; sync drops.</p>
         </div>
-        <button id="fb-signin-btn" class="px-3.5 py-1.5 rounded-full text-[11px] font-semibold bg-[#007AFF] hover:bg-[#0062cc] text-white shadow-xs cursor-pointer shrink-0">
+        <button id="fb-signin-btn" class="px-3.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[#0039a6] hover:bg-[#002c82] text-white cursor-pointer shrink-0">
           Sign in with Google
         </button>
       </div>
@@ -809,13 +811,13 @@ function renderQueueTab() {
     .map((d) => {
       const isExpiredDrop = d.expiresAt && now > new Date(d.expiresAt);
       const isUpcoming = d.scheduledFor && now < new Date(d.scheduledFor);
-      let statusBadge = `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">Live</span>`;
+      let statusText = `<span class="text-[#00933c] font-semibold">Live</span>`;
       if (d.visibility === 'draft') {
-        statusBadge = `<span class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold">Draft</span>`;
+        statusText = `<span class="text-[#52525b] font-semibold">Draft</span>`;
       } else if (isExpiredDrop) {
-        statusBadge = `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold">Expired</span>`;
+        statusText = `<span class="text-[#c81e1e] font-semibold">Expired</span>`;
       } else if (isUpcoming) {
-        statusBadge = `<span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold">Scheduled</span>`;
+        statusText = `<span class="text-[#0039a6] font-semibold">Scheduled</span>`;
       }
 
       const sourceLabel =
@@ -826,19 +828,19 @@ function renderQueueTab() {
             : 'Manual';
 
       const sourceLinkHtml = d.sourceUrl
-        ? `<a href="${escapeHtml(safeHttpUrl(d.sourceUrl))}" target="_blank" rel="noopener noreferrer" class="text-[10px] font-semibold text-[#007AFF] hover:underline">Source ↗</a>`
+        ? `<a href="${escapeHtml(safeHttpUrl(d.sourceUrl))}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-[#0039a6] hover:underline shrink-0">Source ↗</a>`
         : '';
 
       const adminButtons = isAdminUser
         ? `
-          <div class="flex items-center gap-1.5 mt-2 pt-2 border-t border-black/[0.05]">
-            <button data-toggle-vis="${escapeHtml(d.docId)}" data-cur-vis="${escapeHtml(d.visibility)}" class="px-2.5 py-1 rounded-full text-[10px] font-semibold bg-black/[0.06] hover:bg-black/[0.12] text-[#1c1c1e] cursor-pointer">
+          <div class="flex items-center gap-1.5 mt-2.5 pt-2.5 border-t border-[#e4e4e7]">
+            <button data-toggle-vis="${escapeHtml(d.docId)}" data-cur-vis="${escapeHtml(d.visibility)}" class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#f4f4f2] hover:bg-[#e4e4e7] text-[#0e0e10] border border-[#d4d4d8] cursor-pointer">
               ${d.visibility === 'public' ? 'Move to Draft' : 'Publish Live'}
             </button>
-            <button data-focus-drop="drop-${escapeHtml(d.docId)}" class="px-2.5 py-1 rounded-full text-[10px] font-semibold bg-[#007AFF]/10 hover:bg-[#007AFF]/18 text-[#007AFF] cursor-pointer">
+            <button data-focus-drop="drop-${escapeHtml(d.docId)}" class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#0039a6]/10 hover:bg-[#0039a6]/18 text-[#0039a6] cursor-pointer">
               Locate Pin
             </button>
-            <button data-delete-drop="${escapeHtml(d.docId)}" class="ml-auto px-2.5 py-1 rounded-full text-[10px] font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 cursor-pointer">
+            <button data-delete-drop="${escapeHtml(d.docId)}" class="ml-auto px-2.5 py-1 rounded-md text-[11px] font-semibold text-[#c81e1e] hover:bg-[#ee352e]/10 cursor-pointer">
               Delete
             </button>
           </div>
@@ -846,18 +848,20 @@ function renderQueueTab() {
         : '';
 
       return `
-        <div class="p-3 rounded-2xl bg-white border border-black/[0.06] shadow-xs">
-          <div class="flex items-center justify-between gap-2 mb-1">
-            <div class="flex items-center gap-1.5 flex-wrap">
-              ${statusBadge}
-              <span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[10px] font-semibold">${escapeHtml(sourceLabel)}</span>
-              <span class="text-[10px] text-[#8e8e93] font-medium">Wknd ${escapeHtml(d.weekendKey)}</span>
+        <div class="p-3.5 rounded-xl bg-white border border-[#e4e4e7]">
+          <div class="flex items-center justify-between gap-2 mb-1 text-[11px]">
+            <div class="flex items-center gap-1.5 flex-wrap text-[#52525b]">
+              ${statusText}
+              <span aria-hidden="true">·</span>
+              <span>${escapeHtml(sourceLabel)}</span>
+              <span aria-hidden="true">·</span>
+              <span class="font-mono-tabular">Wknd ${escapeHtml(d.weekendKey)}</span>
             </div>
             ${sourceLinkHtml}
           </div>
-          <h4 class="text-[13px] font-bold text-[#1c1c1e] leading-snug">${escapeHtml(d.name)}</h4>
-          <p class="text-[11px] text-[#636366] mt-0.5">${escapeHtml(d.address)} · ${escapeHtml(d.hours)}</p>
-          <p class="text-[11px] text-[#8e8e93] mt-1 line-clamp-2">${escapeHtml(d.notes)}</p>
+          <h4 class="font-display text-[14px] font-bold text-[#0e0e10] leading-snug">${escapeHtml(d.name)}</h4>
+          <p class="text-[11px] text-[#52525b] mt-0.5">${escapeHtml(d.address)} · <span class="font-mono-tabular">${escapeHtml(d.hours)}</span></p>
+          <p class="text-[11px] text-[#6b7280] mt-1 line-clamp-2">${escapeHtml(d.notes)}</p>
           ${adminButtons}
         </div>
       `;
@@ -890,8 +894,8 @@ function switchAutomationTab(tabKey) {
     if (btn) {
       btn.className =
         k === tabKey
-          ? 'flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold bg-white text-[#1c1c1e] shadow-xs transition-all cursor-pointer'
-          : 'flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold text-[#636366] hover:text-[#1c1c1e] transition-all cursor-pointer';
+          ? 'flex-1 py-1.5 px-2.5 rounded-md text-xs font-semibold bg-[#0e0e10] text-white transition-colors cursor-pointer whitespace-nowrap'
+          : 'flex-1 py-1.5 px-2.5 rounded-md text-xs font-semibold text-[#52525b] hover:text-[#0e0e10] transition-colors cursor-pointer whitespace-nowrap';
     }
     if (pane) {
       pane.classList.toggle('hidden', k !== tabKey);
