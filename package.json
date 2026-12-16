@@ -6,10 +6,13 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "build": "node --check server.js",
-    "lint": "node --check server.js"
+    "build": "node --check server.js && node --check weekend-drop-sync.js",
+    "lint": "node --check server.js && node --check weekend-drop-sync.js && npx eslint firestore.rules"
   },
   "dependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "@google/genai": "^3.10.0",
+    "eslint": "^10.17.0",
     "express": "^4.21.2"
   }
 }

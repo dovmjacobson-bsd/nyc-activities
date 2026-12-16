@@ -1,0 +1,272 @@
+{
+  "entities": {
+    "WeekendDrop": {
+      "title": "WeekendDrop",
+      "description": "A scheduled or Gemini-generated NYC weekend drop suggestion synced to the interactive map.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Display title of the NYC weekend spot or event.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "category": {
+          "type": "string",
+          "description": "NYC Guide map category.",
+          "enum": [
+            "Museums & History",
+            "Art & Crafts",
+            "Nightlife & Music",
+            "Active & Games",
+            "Sightseeing",
+            "Restaurants"
+          ],
+          "maxLength": 40
+        },
+        "address": {
+          "type": "string",
+          "description": "Street address in Greater NYC.",
+          "minLength": 1,
+          "maxLength": 220
+        },
+        "lat": {
+          "type": "number",
+          "description": "Latitude coordinate within Greater NYC."
+        },
+        "lng": {
+          "type": "number",
+          "description": "Longitude coordinate within Greater NYC."
+        },
+        "hours": {
+          "type": "string",
+          "description": "Event dates and opening hours.",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "price": {
+          "type": "string",
+          "description": "Admission cost or price range.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "ticketStatus": {
+          "type": "string",
+          "description": "Ticket requirement status.",
+          "enum": ["walk-in", "recommended", "required"],
+          "maxLength": 20
+        },
+        "ticketLabel": {
+          "type": "string",
+          "description": "Human-readable ticket policy badge text.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "bookingUrl": {
+          "type": "string",
+          "description": "Official event or booking HTTPS URL.",
+          "pattern": "^https?://.+",
+          "maxLength": 500
+        },
+        "notes": {
+          "type": "string",
+          "description": "Curated description and insider tips.",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "isWeekendDrop": {
+          "type": "boolean",
+          "description": "Flag identifying this entry as a Weekend Drop item."
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Controls whether the drop is publicly visible or saved as an admin draft.",
+          "enum": ["public", "draft"],
+          "maxLength": 20
+        },
+        "source": {
+          "type": "string",
+          "description": "How the suggestion was created.",
+          "enum": ["gemini-auto", "personal-gemini", "manual"],
+          "maxLength": 30
+        },
+        "weekendKey": {
+          "type": "string",
+          "description": "ISO date of the target weekend Saturday (YYYY-MM-DD).",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "maxLength": 20
+        },
+        "scheduledFor": {
+          "type": "string",
+          "description": "ISO-8601 UTC timestamp when the drop becomes live on the map.",
+          "minLength": 10,
+          "maxLength": 40
+        },
+        "expiresAt": {
+          "type": "string",
+          "description": "ISO-8601 UTC timestamp when the drop automatically expires.",
+          "minLength": 10,
+          "maxLength": 40
+        },
+        "sourceUrl": {
+          "type": "string",
+          "description": "Optional grounded web citation URL or empty string.",
+          "maxLength": 500
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the admin who created the drop.",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp at creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp at last update."
+        }
+      },
+      "required": [
+        "name",
+        "category",
+        "address",
+        "lat",
+        "lng",
+        "hours",
+        "price",
+        "ticketStatus",
+        "ticketLabel",
+        "bookingUrl",
+        "notes",
+        "isWeekendDrop",
+        "visibility",
+        "source",
+        "weekendKey",
+        "scheduledFor",
+        "expiresAt",
+        "sourceUrl",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AutomationConfig": {
+      "title": "AutomationConfig",
+      "description": "Owner schedule and personal curation preferences for automated Gemini Weekend Drops.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether automatic weekly Weekend Drop generation is active."
+        },
+        "scheduleDay": {
+          "type": "string",
+          "description": "Day of week (America/New_York) when drops automatically run.",
+          "enum": [
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+            "Sunday"
+          ],
+          "maxLength": 16
+        },
+        "scheduleTime": {
+          "type": "string",
+          "description": "24-hour HH:MM time (America/New_York) when drops automatically run.",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "maxLength": 10
+        },
+        "count": {
+          "type": "number",
+          "description": "Number of Weekend Drop suggestions to generate per weekend (1-6)."
+        },
+        "autoPublish": {
+          "type": "boolean",
+          "description": "Whether generated drops publish immediately or save as drafts."
+        },
+        "preferences": {
+          "type": "string",
+          "description": "Personal curation preferences passed to Gemini.",
+          "maxLength": 800
+        },
+        "lastRunWeekendKey": {
+          "type": "string",
+          "description": "Target weekend Saturday YYYY-MM-DD of the most recent automated run, or empty string.",
+          "maxLength": 20
+        },
+        "lastRunAt": {
+          "type": "string",
+          "description": "ISO timestamp of the most recent automated run, or empty string.",
+          "maxLength": 40
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the admin owner.",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp at creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp at last update."
+        }
+      },
+      "required": [
+        "enabled",
+        "scheduleDay",
+        "scheduleTime",
+        "count",
+        "autoPublish",
+        "preferences",
+        "lastRunWeekendKey",
+        "lastRunAt",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Optional admin registry marker keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/weekend_drops/{dropId}": {
+      "schema": { "$ref": "#/entities/WeekendDrop" },
+      "description": "Live-synced scheduled and Gemini-curated NYC Weekend Drop suggestions."
+    },
+    "/automation_configs/{configId}": {
+      "schema": { "$ref": "#/entities/AutomationConfig" },
+      "description": "Admin-only schedule and Gemini preference settings for Weekend Drop automation."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Restricted admin UID registry."
+    }
+  }
+}

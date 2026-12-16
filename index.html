@@ -4,6 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>NYC Guide — Greater NYC Activities & Kosher Dining Map</title>
+    <meta name="description" content="Greater NYC Activities, Kosher Dining & Automated Gemini Weekend Drop Map" />
+    <meta property="og:title" content="NYC Guide" />
+    <meta property="og:description" content="Greater NYC Activities, Kosher Dining & Automated Gemini Weekend Drop Map" />
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -91,6 +94,10 @@
             transform: scale(1.26);
             box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34);
             z-index: 999 !important;
+        }
+        .apple-pin-drop {
+            border: 2.5px solid #fde68a;
+            box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.55), 0 4px 12px rgba(0, 0, 0, 0.28);
         }
 
         /* Apple Maps Style Leaflet Controls & Popups */
@@ -202,7 +209,16 @@
                     class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-500/12 text-amber-900 border border-amber-400/40 hover:bg-amber-500/20 transition-all cursor-pointer shrink-0"
                 >
                     <span>✨ Weekend Drop</span>
-                    <span id="weekend-drop-count" class="px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[10px] font-bold">3</span>
+                    <span id="weekend-drop-count" class="px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[10px] font-bold">0</span>
+                </button>
+                <button
+                    id="open-automation-btn"
+                    onclick="openAutomationModal && openAutomationModal()"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#007AFF]/10 text-[#007AFF] border border-[#007AFF]/25 hover:bg-[#007AFF]/18 transition-all cursor-pointer shrink-0"
+                    title="Automate & sync Weekend Drops with Gemini"
+                >
+                    <span id="automate-live-dot" class="w-2 h-2 rounded-full bg-amber-500"></span>
+                    <span>Automate</span>
                 </button>
                 <div id="category-filters" class="flex items-center gap-1.5 shrink-0"></div>
             </div>
@@ -234,6 +250,154 @@
         <button id="layer-street" onclick="setTileLayer('street')" class="px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-[12px] font-semibold rounded-xl text-[#636366] hover:text-[#1c1c1e] transition-all cursor-pointer shrink-0">Transit</button>
         <button id="layer-dark" onclick="setTileLayer('dark')" class="px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-[12px] font-semibold rounded-xl text-[#636366] hover:text-[#1c1c1e] transition-all cursor-pointer shrink-0">Dark</button>
         <button id="layer-satellite" onclick="setTileLayer('satellite')" class="px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-[12px] font-semibold rounded-xl text-[#636366] hover:text-[#1c1c1e] transition-all cursor-pointer shrink-0">Satellite</button>
+    </div>
+
+    <!-- Floating Toast Host -->
+    <div id="sync-toast-host" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none"></div>
+
+    <!-- Weekend Drop Automation & Personal Gemini Sync Modal -->
+    <div id="automation-modal" class="hidden fixed inset-0 z-40 items-center justify-center p-3 sm:p-5 bg-black/35 backdrop-blur-xs select-text">
+        <div class="apple-glass-panel w-full max-w-[560px] max-h-[88dvh] rounded-[28px] flex flex-col overflow-hidden">
+            <!-- Modal Header -->
+            <div class="px-5 pt-5 pb-3.5 border-b border-black/[0.06] flex items-start justify-between gap-3 shrink-0">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-amber-500 text-white text-xs font-bold shadow-xs">✨</span>
+                        <h2 class="text-[18px] font-bold tracking-[-0.02em] text-[#1c1c1e]">Weekend Drop Automation</h2>
+                    </div>
+                    <p class="text-[12px] text-[#8e8e93] font-medium mt-0.5">Auto-schedule Gemini picks or sync from your personal Gemini</p>
+                </div>
+                <button onclick="closeAutomationModal && closeAutomationModal()" class="w-8 h-8 rounded-full bg-black/[0.06] hover:bg-black/[0.12] flex items-center justify-center text-[#3c3c43] cursor-pointer shrink-0" aria-label="Close automation modal">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <!-- Auth Status Bar & Segmented Tabs -->
+            <div class="px-5 pt-3.5 pb-2 space-y-3 shrink-0">
+                <div id="automation-auth-bar"></div>
+                <div class="p-1 rounded-2xl bg-black/[0.06] flex items-center gap-1">
+                    <button id="auto-tab-schedule" onclick="switchAutomationTab && switchAutomationTab('schedule')" class="flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold bg-white text-[#1c1c1e] shadow-xs transition-all cursor-pointer">
+                        Auto-Schedule
+                    </button>
+                    <button id="auto-tab-personal" onclick="switchAutomationTab && switchAutomationTab('personal')" class="flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold text-[#636366] hover:text-[#1c1c1e] transition-all cursor-pointer">
+                        Personal Gemini
+                    </button>
+                    <button id="auto-tab-queue" onclick="switchAutomationTab && switchAutomationTab('queue')" class="flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold text-[#636366] hover:text-[#1c1c1e] transition-all cursor-pointer">
+                        Live Queue
+                    </button>
+                </div>
+            </div>
+
+            <!-- Modal Body -->
+            <div class="flex-1 overflow-y-auto custom-scrollbar px-5 py-3 space-y-4">
+                <!-- Pane 1: Auto-Schedule (Gemini) -->
+                <div id="auto-pane-schedule" class="space-y-3.5">
+                    <div class="p-3.5 rounded-2xl bg-white/85 border border-black/[0.06] space-y-3">
+                        <label class="flex items-center justify-between gap-3 cursor-pointer">
+                            <div>
+                                <p class="text-[13px] font-bold text-[#1c1c1e]">Weekly Gemini Auto-Drop</p>
+                                <p class="text-[11px] text-[#636366]">Automatically search live NYC weekend events and sync pins to the map when due</p>
+                            </div>
+                            <input type="checkbox" id="auto-enabled-toggle" data-admin-control class="w-4 h-4 accent-[#007AFF] cursor-pointer" checked>
+                        </label>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                            <div>
+                                <label for="auto-schedule-day" class="block text-[11px] font-semibold text-[#636366] mb-1">Drop Day (ET)</label>
+                                <select id="auto-schedule-day" data-admin-control class="w-full px-3 py-2 rounded-xl bg-black/[0.05] text-xs font-medium text-[#1c1c1e] outline-none">
+                                    <option value="Monday">Monday</option>
+                                    <option value="Tuesday">Tuesday</option>
+                                    <option value="Wednesday">Wednesday</option>
+                                    <option value="Thursday" selected>Thursday</option>
+                                    <option value="Friday">Friday</option>
+                                    <option value="Saturday">Saturday</option>
+                                    <option value="Sunday">Sunday</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="auto-schedule-time" class="block text-[11px] font-semibold text-[#636366] mb-1">Drop Time (ET)</label>
+                                <input type="time" id="auto-schedule-time" data-admin-control value="18:00" class="w-full px-3 py-2 rounded-xl bg-black/[0.05] text-xs font-medium text-[#1c1c1e] outline-none">
+                            </div>
+                            <div>
+                                <label for="auto-drop-count" class="block text-[11px] font-semibold text-[#636366] mb-1">Suggestions</label>
+                                <select id="auto-drop-count" data-admin-control class="w-full px-3 py-2 rounded-xl bg-black/[0.05] text-xs font-medium text-[#1c1c1e] outline-none">
+                                    <option value="1">1 spot</option>
+                                    <option value="2">2 spots</option>
+                                    <option value="3" selected>3 spots</option>
+                                    <option value="4">4 spots</option>
+                                    <option value="5">5 spots</option>
+                                    <option value="6">6 spots</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <label class="flex items-center gap-2 pt-1 text-xs text-[#3c3c43] cursor-pointer">
+                            <input type="checkbox" id="auto-publish-toggle" data-admin-control class="w-4 h-4 accent-[#007AFF] cursor-pointer" checked>
+                            <span>Auto-publish live immediately (uncheck to save as Drafts for review)</span>
+                        </label>
+                    </div>
+
+                    <div class="p-3.5 rounded-2xl bg-white/85 border border-black/[0.06] space-y-2">
+                        <label for="auto-preferences-input" class="block text-[12px] font-bold text-[#1c1c1e]">Your Personal Curation Taste</label>
+                        <textarea id="auto-preferences-input" data-admin-control rows="3" maxlength="800" class="w-full p-2.5 rounded-xl bg-black/[0.05] text-xs text-[#1c1c1e] outline-none focus:bg-white focus:ring-2 focus:ring-[#007AFF]/30 resize-none" placeholder="Describe your ideal NYC weekend drops (e.g., Shabbat-friendly Saturday night & Sunday plans, kosher spots, pop-ups, Brooklyn markets)..."></textarea>
+                        <p id="auto-schedule-meta" class="text-[11px] text-[#8e8e93] font-medium"></p>
+                    </div>
+
+                    <p id="auto-run-status" class="hidden text-xs font-semibold text-[#007AFF] text-center"></p>
+
+                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pb-1">
+                        <button id="save-schedule-btn" data-admin-control class="flex-1 py-2.5 px-4 rounded-2xl bg-black/[0.08] hover:bg-black/[0.13] text-[#1c1c1e] text-xs font-semibold transition cursor-pointer">
+                            Save Schedule
+                        </button>
+                        <button id="run-gemini-now-btn" data-admin-control class="flex-1 py-2.5 px-4 rounded-2xl bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold shadow-xs transition cursor-pointer inline-flex items-center justify-center gap-2">
+                            <span>✨ Generate Weekend Drop Now</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Pane 2: Personal Gemini Sync -->
+                <div id="auto-pane-personal" class="hidden space-y-3.5">
+                    <div class="p-3.5 rounded-2xl bg-white/85 border border-black/[0.06] space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <p class="text-[12px] font-bold text-[#1c1c1e]">1. Prompt for Your Personal Gemini Scheduled Action</p>
+                            <button id="copy-gemini-prompt-btn" class="px-2.5 py-1 rounded-full bg-[#007AFF]/10 hover:bg-[#007AFF]/18 text-[#007AFF] text-[11px] font-semibold cursor-pointer">
+                                Copy Prompt
+                            </button>
+                        </div>
+                        <textarea id="personal-gemini-prompt-box" readonly rows="4" class="w-full p-2.5 rounded-xl bg-black/[0.04] text-[11px] font-mono text-[#3c3c43] outline-none resize-none"></textarea>
+                        <p class="text-[11px] text-[#8e8e93]">Paste this into a Scheduled Action in your personal Gemini app — or paste any free-form Gemini list below.</p>
+                    </div>
+
+                    <div class="p-3.5 rounded-2xl bg-white/85 border border-black/[0.06] space-y-2.5">
+                        <label for="personal-gemini-input" class="block text-[12px] font-bold text-[#1c1c1e]">2. Paste Output from Personal Gemini to Sync</label>
+                        <textarea id="personal-gemini-input" data-admin-control rows="5" class="w-full p-2.5 rounded-xl bg-black/[0.05] text-xs text-[#1c1c1e] outline-none focus:bg-white focus:ring-2 focus:ring-[#007AFF]/30 resize-y" placeholder="Paste JSON or plain-text weekend suggestions from your personal Gemini here — we'll geocode, verify links, and live-sync them to the map..."></textarea>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                                <label for="import-schedule-datetime" class="block text-[11px] font-semibold text-[#636366] mb-1">Go Live At (optional)</label>
+                                <input type="datetime-local" id="import-schedule-datetime" data-admin-control class="w-full px-3 py-1.5 rounded-xl bg-black/[0.05] text-xs text-[#1c1c1e] outline-none">
+                            </div>
+                            <div>
+                                <label for="import-visibility-select" class="block text-[11px] font-semibold text-[#636366] mb-1">Visibility</label>
+                                <select id="import-visibility-select" data-admin-control class="w-full px-3 py-1.5 rounded-xl bg-black/[0.05] text-xs text-[#1c1c1e] outline-none">
+                                    <option value="public" selected>Publish Live (on schedule)</option>
+                                    <option value="draft">Save as Draft</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <button id="import-sync-btn" data-admin-control class="w-full py-2.5 px-4 rounded-2xl bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold shadow-xs transition cursor-pointer inline-flex items-center justify-center gap-2">
+                            <span>Parse &amp; Sync to Map</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Pane 3: Live Cloud Queue -->
+                <div id="auto-pane-queue" class="hidden space-y-2.5">
+                    <div id="automation-queue-list" class="space-y-2.5"></div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <script>
@@ -324,7 +488,41 @@
             { id: 59, name: "Chop Chop", category: "Restaurants", address: "501 W 184th St, New York, NY 10033", coords: [40.8501, -73.9308], hours: "Sun–Thu: 12:00 PM – 11:00 PM; Fri: 11:30 AM – 2:30 PM; Sat: After Shabbat – 12:30 AM", price: "$$ · Regular Restaurant (Kosher Grill & Wok)", ticketStatus: "walk-in", ticketLabel: "Walk-In / Casual Sit-Down", bookingUrl: "https://www.chopchopnyc.com/", notes: "Regular Restaurant · Washington Heights: Casual uptown grill and wok spot offering burgers, wings, stir-fries, and deli sandwiches." }
         ];
 
-        let activities = [...DEFAULT_ACTIVITIES];
+        let staticActivities = [...DEFAULT_ACTIVITIES];
+        let syncedWeekendDrops = [];
+        let activities = [...staticActivities];
+
+        function escHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function safeUrl(url) {
+            if (typeof url === 'string' && /^https?:\/\/.{3,}/i.test(url.trim())) {
+                return url.trim();
+            }
+            return 'https://www.google.com/maps';
+        }
+
+        function rebuildMergedActivities() {
+            activities = [...syncedWeekendDrops, ...staticActivities];
+            updateWeekendDropControls();
+            renderCategoryFilters();
+            updateView();
+        }
+
+        window.__setSyncedWeekendDrops = function(drops) {
+            syncedWeekendDrops = Array.isArray(drops) ? drops : [];
+            rebuildMergedActivities();
+        };
+
+        window.__getAllActivityNames = function() {
+            return activities.map(a => a.name).filter(Boolean);
+        };
 
         // Normalize coordinates whether JSON uses `coords: [lat, lng]` or `lat` & `lng` fields
         function normalizeActivity(item, idx) {
@@ -346,10 +544,8 @@
                 if (!res.ok) return;
                 const data = await res.json();
                 if (Array.isArray(data) && data.length > 0) {
-                    activities = data.map(normalizeActivity);
-                    updateWeekendDropControls();
-                    renderCategoryFilters();
-                    updateView();
+                    staticActivities = data.map(normalizeActivity);
+                    rebuildMergedActivities();
                 }
             } catch (_) {
                 // Keep embedded DEFAULT_ACTIVITIES when running standalone without a server
@@ -517,27 +713,32 @@
         function buildPopupHTML(item) {
             const color = CATEGORY_COLORS[item.category] || "#007AFF";
             const badgeClass = TICKET_STYLES[item.ticketStatus] || TICKET_STYLES["walk-in"];
+            const pinLabel = escHtml(item.badge || item.id);
             const dropBadge = item.isWeekendDrop
-                ? `<span class="inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">✨ Weekend Drop</span>`
+                ? `<span class="inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">✨ ${item.isSyncedDrop ? 'Synced Drop' : 'Weekend Drop'}</span>`
+                : "";
+            const sourceCitation = item.sourceUrl
+                ? `<div class="pt-1"><a href="${escHtml(safeUrl(item.sourceUrl))}" target="_blank" rel="noopener noreferrer" class="text-[10px] font-semibold text-[#007AFF] hover:underline">Verified Source ↗</a></div>`
                 : "";
 
             return `
                 <div class="w-[255px] text-[#1c1c1e]">
                     <div class="flex items-center justify-between gap-2 mb-1">
-                        <span class="text-[10px] font-bold uppercase tracking-wider" style="color:${color}">#${item.id} · ${item.category}</span>
+                        <span class="text-[10px] font-bold uppercase tracking-wider" style="color:${color}">#${pinLabel} · ${escHtml(item.category)}</span>
                         ${dropBadge}
                     </div>
-                    <h3 class="text-[14px] font-bold leading-snug mb-1">${item.name}</h3>
-                    <p class="text-[11px] text-gray-500 mb-2">${item.address}</p>
+                    <h3 class="text-[14px] font-bold leading-snug mb-1">${escHtml(item.name)}</h3>
+                    <p class="text-[11px] text-gray-500 mb-2">${escHtml(item.address)}</p>
                     <span class="inline-block px-2 py-0.5 rounded-full border text-[10px] font-semibold mb-2 ${badgeClass}">
-                        ${item.ticketLabel}
+                        ${escHtml(item.ticketLabel)}
                     </span>
                     <div class="space-y-1 text-[11px] text-gray-700 border-t border-gray-100 pt-2 mb-2.5">
-                        <div><strong class="text-gray-900">Hours:</strong> ${item.hours}</div>
-                        <div><strong class="text-gray-900">Price:</strong> ${item.price}</div>
-                        <p class="text-gray-600 pt-0.5">${item.notes}</p>
+                        <div><strong class="text-gray-900">Hours:</strong> ${escHtml(item.hours)}</div>
+                        <div><strong class="text-gray-900">Price:</strong> ${escHtml(item.price)}</div>
+                        <p class="text-gray-600 pt-0.5">${escHtml(item.notes)}</p>
+                        ${sourceCitation}
                     </div>
-                    <a href="${item.bookingUrl}" target="_blank" rel="noopener noreferrer"
+                    <a href="${escHtml(safeUrl(item.bookingUrl))}" target="_blank" rel="noopener noreferrer"
                        style="color:#ffffff;"
                        class="popup-cta-btn block w-full text-center py-2 px-3 rounded-xl bg-[#007AFF] hover:bg-[#0062cc] !text-white text-xs font-semibold shadow-xs transition">
                         Open Details / Reserve ↗
@@ -556,9 +757,11 @@
 
             filtered.forEach(item => {
                 const color = CATEGORY_COLORS[item.category] || "#007AFF";
+                const pinText = escHtml(item.badge || item.id);
+                const dropClass = item.isSyncedDrop ? 'apple-pin-drop' : '';
                 const icon = L.divIcon({
                     className: '',
-                    html: `<div class="apple-pin ${activeActivityId === item.id ? 'active' : ''}" style="background:${color};">${item.id}</div>`,
+                    html: `<div class="apple-pin ${dropClass} ${String(activeActivityId) === String(item.id) ? 'active' : ''}" style="background:${color};">${pinText}</div>`,
                     iconSize: [28, 28],
                     iconAnchor: [14, 14],
                     popupAnchor: [0, -14]
@@ -573,7 +776,7 @@
                     highlightCard(item.id, true);
                 });
 
-                markersMap[item.id] = marker;
+                markersMap[String(item.id)] = marker;
             });
 
             // Render Sidebar Cards
@@ -592,37 +795,39 @@
             listEl.innerHTML = filtered.map(item => {
                 const color = CATEGORY_COLORS[item.category] || "#007AFF";
                 const badgeClass = TICKET_STYLES[item.ticketStatus] || TICKET_STYLES["walk-in"];
-                const isSelected = activeActivityId === item.id;
+                const isSelected = String(activeActivityId) === String(item.id);
+                const idStr = escHtml(item.id);
+                const pinText = escHtml(item.badge || item.id);
                 const dropTag = item.isWeekendDrop
-                    ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">✨ Weekend Drop</span>`
+                    ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">✨ ${item.isSyncedDrop ? 'Synced Drop' : 'Weekend Drop'}</span>`
                     : "";
 
                 return `
-                    <div id="card-${item.id}" onclick="focusActivity(${item.id})"
-                         class="cursor-pointer p-3 sm:p-3.5 rounded-2xl transition-all border ${
+                    <div id="card-${idStr}" data-focus-id="${idStr}"
+                         class="activity-card-item cursor-pointer p-3 sm:p-3.5 rounded-2xl transition-all border ${
                              isSelected
                                  ? "bg-white border-[#007AFF] shadow-md ring-2 ring-[#007AFF]/20"
                                  : "bg-white/80 hover:bg-white border-black/[0.05] shadow-xs"
                          }">
                         <div class="flex items-center justify-between gap-2 mb-1">
                             <div class="flex items-center gap-2 min-w-0">
-                                <span class="w-6 h-6 rounded-full text-white text-[11px] font-bold flex items-center justify-center shrink-0" style="background:${color}">
-                                    ${item.id}
+                                <span class="w-6 h-6 rounded-full text-white text-[10px] font-bold flex items-center justify-center shrink-0" style="background:${color}">
+                                    ${pinText}
                                 </span>
-                                <span class="text-[11px] font-semibold text-gray-500 truncate">${item.category}</span>
+                                <span class="text-[11px] font-semibold text-gray-500 truncate">${escHtml(item.category)}</span>
                             </div>
                             ${dropTag}
                         </div>
-                        <h2 class="text-[14px] font-bold text-[#1c1c1e] leading-snug mb-0.5">${item.name}</h2>
-                        <p class="text-[11px] text-gray-500 mb-1.5">${item.address}</p>
+                        <h2 class="text-[14px] font-bold text-[#1c1c1e] leading-snug mb-0.5">${escHtml(item.name)}</h2>
+                        <p class="text-[11px] text-gray-500 mb-1.5">${escHtml(item.address)}</p>
                         <div class="flex flex-wrap items-center gap-1.5 mb-1.5">
-                            <span class="px-2 py-0.5 rounded-full border text-[10px] font-semibold ${badgeClass}">${item.ticketLabel}</span>
-                            <span class="text-[11px] font-medium text-gray-700">· ${item.price}</span>
+                            <span class="px-2 py-0.5 rounded-full border text-[10px] font-semibold ${badgeClass}">${escHtml(item.ticketLabel)}</span>
+                            <span class="text-[11px] font-medium text-gray-700">· ${escHtml(item.price)}</span>
                         </div>
-                        <p class="text-[11px] text-gray-600 line-clamp-2 mb-2">${item.notes}</p>
+                        <p class="text-[11px] text-gray-600 line-clamp-2 mb-2">${escHtml(item.notes)}</p>
                         <div class="flex items-center justify-between pt-1.5 border-t border-black/[0.05] text-[11px]">
-                            <span class="text-gray-500 truncate max-w-[215px]" title="${item.hours}">${item.hours}</span>
-                            <a href="${item.bookingUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"
+                            <span class="text-gray-500 truncate max-w-[215px]" title="${escHtml(item.hours)}">${escHtml(item.hours)}</span>
+                            <a href="${escHtml(safeUrl(item.bookingUrl))}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"
                                class="font-semibold text-[#007AFF] hover:underline shrink-0">
                                 Link ↗
                             </a>
@@ -630,6 +835,12 @@
                     </div>
                 `;
             }).join('');
+
+            listEl.querySelectorAll('.activity-card-item').forEach(cardEl => {
+                cardEl.addEventListener('click', () => {
+                    focusActivity(cardEl.getAttribute('data-focus-id'));
+                });
+            });
         }
 
         function highlightCard(id, scrollIntoView = false) {
@@ -663,17 +874,17 @@
         }
 
         function focusActivity(id) {
-            const activity = activities.find(a => a.id === id);
+            const activity = activities.find(a => String(a.id) === String(id));
             if (!activity) return;
 
             if (window.innerWidth < 768 && mobileSheetState === 'full') {
                 setMobileSheetState('half');
             }
 
-            activeActivityId = id;
+            activeActivityId = activity.id;
             updateView();
 
-            const marker = markersMap[id];
+            const marker = markersMap[String(activity.id)];
             if (marker) {
                 const targetZoom = 15;
                 map.flyTo(getOffsetCoords(activity.coords, targetZoom), targetZoom, {
@@ -685,7 +896,7 @@
                 }, 380);
             }
 
-            highlightCard(id, true);
+            highlightCard(activity.id, true);
         }
 
         // ==========================================
@@ -849,5 +1060,6 @@
             });
         }, 150);
     </script>
+    <script type="module" src="/weekend-drop-sync.js"></script>
 </body>
 </html>

@@ -1,0 +1,209 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==========================================
+    // Global Hardened Primitives
+    // ==========================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'dovmjacobson@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ==========================================
+    // Validation Blueprint: WeekendDrop
+    // ==========================================
+    function isValidWeekendDrop(data) {
+      return data.keys().hasAll([
+        'name', 'category', 'address', 'lat', 'lng', 'hours', 'price',
+        'ticketStatus', 'ticketLabel', 'bookingUrl', 'notes', 'isWeekendDrop',
+        'visibility', 'source', 'weekendKey', 'scheduledFor', 'expiresAt',
+        'sourceUrl', 'ownerId', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'name', 'category', 'address', 'lat', 'lng', 'hours', 'price',
+        'ticketStatus', 'ticketLabel', 'bookingUrl', 'notes', 'isWeekendDrop',
+        'visibility', 'source', 'weekendKey', 'scheduledFor', 'expiresAt',
+        'sourceUrl', 'ownerId', 'createdAt', 'updatedAt'
+      ]) &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+      data.category is string && data.category.size() <= 40 &&
+      data.category in [
+        'Museums & History',
+        'Art & Crafts',
+        'Nightlife & Music',
+        'Active & Games',
+        'Sightseeing',
+        'Restaurants'
+      ] &&
+      data.address is string && data.address.size() >= 1 && data.address.size() <= 220 &&
+      data.lat is number && data.lat >= 40.4 && data.lat <= 41.1 &&
+      data.lng is number && data.lng >= -74.35 && data.lng <= -73.65 &&
+      data.hours is string && data.hours.size() >= 1 && data.hours.size() <= 180 &&
+      data.price is string && data.price.size() >= 1 && data.price.size() <= 120 &&
+      data.ticketStatus is string && data.ticketStatus.size() <= 20 &&
+      data.ticketStatus in ['walk-in', 'recommended', 'required'] &&
+      data.ticketLabel is string && data.ticketLabel.size() >= 1 && data.ticketLabel.size() <= 80 &&
+      data.bookingUrl is string && data.bookingUrl.size() >= 8 && data.bookingUrl.size() <= 500 &&
+      data.bookingUrl.matches('^https?://.+') &&
+      data.notes is string && data.notes.size() >= 1 && data.notes.size() <= 600 &&
+      data.isWeekendDrop is bool && data.isWeekendDrop == true &&
+      data.visibility is string && data.visibility.size() <= 20 &&
+      data.visibility in ['public', 'draft'] &&
+      data.source is string && data.source.size() <= 30 &&
+      data.source in ['gemini-auto', 'personal-gemini', 'manual'] &&
+      data.weekendKey is string && data.weekendKey.size() <= 20 &&
+      data.weekendKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+      data.scheduledFor is string && data.scheduledFor.size() >= 10 && data.scheduledFor.size() <= 40 &&
+      data.expiresAt is string && data.expiresAt.size() >= 10 && data.expiresAt.size() <= 40 &&
+      data.sourceUrl is string && data.sourceUrl.size() <= 500 &&
+      (data.sourceUrl == '' || data.sourceUrl.matches('^https?://.+')) &&
+      data.ownerId is string && isValidId(data.ownerId) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // ==========================================
+    // Validation Blueprint: AutomationConfig
+    // ==========================================
+    function isValidAutomationConfig(data) {
+      return data.keys().hasAll([
+        'enabled', 'scheduleDay', 'scheduleTime', 'count', 'autoPublish',
+        'preferences', 'lastRunWeekendKey', 'lastRunAt', 'ownerId',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'enabled', 'scheduleDay', 'scheduleTime', 'count', 'autoPublish',
+        'preferences', 'lastRunWeekendKey', 'lastRunAt', 'ownerId',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.enabled is bool &&
+      data.scheduleDay is string && data.scheduleDay.size() <= 16 &&
+      data.scheduleDay in [
+        'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'
+      ] &&
+      data.scheduleTime is string && data.scheduleTime.size() <= 10 &&
+      data.scheduleTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$') &&
+      data.count is number && data.count >= 1 && data.count <= 6 &&
+      data.autoPublish is bool &&
+      data.preferences is string && data.preferences.size() <= 800 &&
+      data.lastRunWeekendKey is string && data.lastRunWeekendKey.size() <= 20 &&
+      (data.lastRunWeekendKey == '' || data.lastRunWeekendKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) &&
+      data.lastRunAt is string && data.lastRunAt.size() <= 40 &&
+      data.ownerId is string && isValidId(data.ownerId) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // ==========================================
+    // Collection: /weekend_drops/{dropId}
+    // ==========================================
+    match /weekend_drops/{dropId} {
+      // Public visitors may read only published drops; verified admin may read all (including drafts)
+      allow get: if isValidId(dropId) && (isAdmin() || (resource != null && existing().visibility == 'public'));
+      allow list: if existing().visibility == 'public' || isAdmin();
+
+      // Create: verified admin only, strict schema, owner match, server timestamps
+      allow create: if isSignedIn() &&
+        isValidId(dropId) &&
+        isValidWeekendDrop(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      // Update: validation helper wraps entire block, immutable ownerId/createdAt, action-based allowlists
+      allow update: if isSignedIn() &&
+        isValidId(dropId) &&
+        isValidWeekendDrop(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() && (
+          // Action: Publish / Unpublish toggle
+          incoming().diff(existing()).affectedKeys().hasOnly(['visibility', 'updatedAt']) ||
+          // Action: Reschedule activation or expiration window
+          incoming().diff(existing()).affectedKeys().hasOnly(['scheduledFor', 'expiresAt', 'weekendKey', 'updatedAt']) ||
+          // Action: Full editorial edit by admin
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'category', 'address', 'lat', 'lng', 'hours', 'price',
+            'ticketStatus', 'ticketLabel', 'bookingUrl', 'notes', 'visibility',
+            'scheduledFor', 'expiresAt', 'weekendKey', 'sourceUrl', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isSignedIn() && isValidId(dropId) && isAdmin();
+    }
+
+    // ==========================================
+    // Collection: /automation_configs/{configId}
+    // ==========================================
+    match /automation_configs/{configId} {
+      allow get: if isValidId(configId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(configId) &&
+        isValidAutomationConfig(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isSignedIn() &&
+        isValidId(configId) &&
+        isValidAutomationConfig(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() && (
+          // Action: Update schedule & preferences
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'enabled', 'scheduleDay', 'scheduleTime', 'count',
+            'autoPublish', 'preferences', 'updatedAt'
+          ]) ||
+          // Action: Record automated run marker
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'lastRunWeekendKey', 'lastRunAt', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isSignedIn() && isValidId(configId) && isAdmin();
+    }
+
+    // ==========================================
+    // Collection: /admins/{adminId}
+    // ==========================================
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isAdmin();
+      allow list, create, update, delete: if false;
+    }
+  }
+}

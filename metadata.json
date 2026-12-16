@@ -1,0 +1,8 @@
+{
+  "name": "NYC Guide",
+  "description": "Greater NYC Activities, Kosher Dining & Automated Gemini Weekend Drop Map",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
